@@ -112,6 +112,8 @@ export function App() {
             : 'light'
           : settings.themeMode;
       document.documentElement.setAttribute('data-theme', resolved);
+      // Couleur de la barre d'état iOS assortie au thème (sinon bande noire en mode clair)
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', resolved === 'light' ? '#F2F2F7' : '#000000');
       document.documentElement.setAttribute('data-font', settings.fontFamily);
       document.documentElement.style.setProperty('--accent-color', settings.accentColor);
     };
@@ -122,10 +124,21 @@ export function App() {
     return () => mq.removeEventListener('change', applyTheme);
   }, [settings.themeMode, settings.fontFamily, settings.accentColor]);
 
+  // App installée sur iOS : une bande en bas de l'écran (hauteur de la barre
+  // d'état) est hors de la page ; iOS la peint avec la couleur de fond du
+  // document. On lui donne la couleur du bas de l'écran affiché pour qu'elle
+  // se fonde dans l'app (carte grise de l'agenda, fond noir ailleurs).
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.background = '';
+    root.style.backgroundColor = activeTab === 'agenda' ? 'var(--bg-card)' : 'var(--bg-app)';
+    document.body.style.background = '';
+  }, [activeTab]);
+
   return (
     <div
-      className="h-[100dvh] w-full mx-auto max-w-md overflow-hidden relative flex flex-col"
-      style={{ backgroundColor: 'var(--bg-app)' }}
+      className="fixed top-0 left-0 right-0 w-full mx-auto max-w-md overflow-hidden flex flex-col"
+      style={{ backgroundColor: 'var(--bg-app)', height: '100%' }}
     >
       <main className="flex-1 h-full overflow-hidden">
         {activeTab === 'inbox' && <InboxScreen />}

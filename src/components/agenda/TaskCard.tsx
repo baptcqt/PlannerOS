@@ -19,6 +19,8 @@ interface TaskCardProps {
   isPast?: boolean;
   /** Finie en avance : carte réduite jusqu'à cette heure de fin prévue (HH:mm) */
   doneEarlyPlannedEnd?: string;
+  /** Remplace « Finie en avance · … » (ex. « Faite » une fois l'heure de fin passée) */
+  collapsedLabel?: string;
 }
 
 function getCardHeight(durationMinutes: number, density: 'complete' | 'simplified' | 'minimal'): number {
@@ -27,7 +29,7 @@ function getCardHeight(durationMinutes: number, density: 'complete' | 'simplifie
   return Math.min(240, Math.max(62, durationMinutes * 1.05));
 }
 
-export function TaskCard({ task, date, density, onDetailOpen, isPast = false, doneEarlyPlannedEnd }: TaskCardProps) {
+export function TaskCard({ task, date, density, onDetailOpen, isPast = false, doneEarlyPlannedEnd, collapsedLabel }: TaskCardProps) {
   const { toggleTaskComplete, settings } = useAppStore(
     useShallow(state => ({
       toggleTaskComplete: state.toggleTaskComplete,
@@ -93,7 +95,7 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
               {task.title}
             </p>
             <p className="text-[11px] font-medium" style={{ color: '#10B981' }}>
-              Finie en avance · fin prévue {doneEarlyPlannedEnd}
+              {collapsedLabel ?? `Finie en avance · fin prévue ${doneEarlyPlannedEnd}`}
             </p>
           </div>
           <button

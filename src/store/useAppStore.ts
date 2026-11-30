@@ -49,6 +49,10 @@ interface AppState {
   importTasksBulk: (tasks: TaskItem[]) => Promise<number>;
   updateTask: (id: string, updates: Partial<TaskItem>) => Promise<void>;
   deleteTask: (id: string) => Promise<void>;
+  /** Supprime plusieurs tâches d'un coup (tombstones pour la synchro) */
+  deleteTasks: (ids: string[]) => Promise<void>;
+  /** Annule une suppression : remet les tâches telles quelles */
+  restoreTasks: (tasks: TaskItem[]) => Promise<void>;
   toggleTaskComplete: (id: string, date: string) => Promise<void>;
   duplicateTask: (id: string) => Promise<void>;
   moveTaskToInbox: (id: string) => Promise<void>;
@@ -180,6 +184,30 @@ export const useAppStore = create<AppState>()(
       set(state => ({
         tasks: state.tasks.filter(t => t.id !== baseId),
       }));
+    },
+
+    deleteTasks: async (ids) => {
+      const baseIds = [...new Set(ids.map(id => (id.includes('__') ? id.split('__')[0] : id)))];
+      const now = Date.now();
+      await db.transaction('rw', db.tasks, db.deletions, async () => {
+        await db.tasks.bulkDelete(baseIds);
+        await db.deletions.bulkPut(baseIds.map(id => ({ id, deletedAt: now })));
+      });
+      const gone = new Set(baseIds);
+      set(state => ({ tasks: state.tasks.filter(t => !gone.has(t.id)) }));
+    },
+
+    restoreTasks: async (restored) => {
+      if (!restored.length) return;
+      const now = Date.now();
+      // updatedAt plus récent que la suppression : la synchro garde la tâche
+      const fresh = restored.map(t => ({ ...t, updatedAt: now }));
+      await db.transaction('rw', db.tasks, db.deletions, async () => {
+        await db.deletions.bulkDelete(fresh.map(t => t.id));
+        await db.tasks.bulkPut(fresh);
+      });
+      const ids = new Set(fresh.map(t => t.id));
+      set(state => ({ tasks: [...state.tasks.filter(t => !ids.has(t.id)), ...fresh] }));
     },
 
     toggleTaskComplete: async (id, date) => {
