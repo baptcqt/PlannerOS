@@ -30,8 +30,8 @@ export interface SportPlan {
 
 export interface WorkoutGroup { title: string; members: string[]; createdAt: number }
 
-export const DEFAULT_GLANCE = ['sessionsWeek', 'durationWeek', 'runKmWeek', 'setsWeek', 'sleepAvg'];
-export const emptyPlan = (): SportPlan => ({ days: {}, since: toLocalDateStr(), matches: {}, glance: [...DEFAULT_GLANCE], glanceV: 3, updatedAt: 0 });
+export const DEFAULT_GLANCE = ['sessionsWeek', 'durationWeek', 'runKmWeek', 'setsWeek', 'sleepLastNight', 'sleepAvg'];
+export const emptyPlan = (): SportPlan => ({ days: {}, since: toLocalDateStr(), matches: {}, glance: [...DEFAULT_GLANCE], glanceV: 4, updatedAt: 0 });
 
 export type DayState = 'done' | 'planned' | 'missed' | 'moved' | 'none';
 

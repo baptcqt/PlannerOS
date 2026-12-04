@@ -21,6 +21,8 @@ export interface EventOverride {
 }
 
 const LS_KEY = 'planneros:prefs';
+/** Dernier code de synchro avec lequel on a envoyé : un nouveau code renvoie tout */
+const CODE_KEY = 'planneros:prefs:code';
 const load = (): { items: Items; dirty: string[] } => {
   try {
     const v = JSON.parse(localStorage.getItem(LS_KEY) ?? 'null');
@@ -43,7 +45,21 @@ let timer = 0;
 export const usePrefs = create<PrefsState>((set, get) => ({
   ...load(),
   code: null,
-  setCode: (code) => set({ code }),
+  setCode: (code) => {
+    if (code === get().code) return;
+    set({ code });
+    if (!code) return;
+    // Nouveau code (ou première fois) : l'espace de synchro est peut-être vide, on y renvoie tout
+    let last: string | null = null;
+    try { last = localStorage.getItem(CODE_KEY); } catch { /* ignore */ }
+    if (last === code) return;
+    const dirty = Object.keys(get().items);
+    set({ dirty });
+    try {
+      localStorage.setItem(CODE_KEY, code);
+      localStorage.setItem(LS_KEY, JSON.stringify({ items: get().items, dirty }));
+    } catch { /* ignore */ }
+  },
   put: (key, data) => {
     const items = { ...get().items, [key]: { updatedAt: Date.now(), data } };
     const dirty = [...new Set([...get().dirty, key])];

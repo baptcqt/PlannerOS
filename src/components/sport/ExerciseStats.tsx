@@ -13,6 +13,7 @@ import {
 } from '@/sport/progress';
 import { BottomSheet } from './BottomSheet';
 import { ExerciseThumb } from './ExerciseThumb';
+import { TouchChart, type ChartPoint } from './TouchChart';
 
 const GREEN = '#30D158';
 const RED = '#F27979';
@@ -37,78 +38,9 @@ function TrendBadge({ ex }: { ex: ExerciseInfo }) {
   );
 }
 
-/** Pas « rond » pour les repères : 3 lignes au plus */
-function niceStep(max: number, time: boolean) {
-  const raw = max / 3;
-  if (time) {
-    const steps = [5, 10, 15, 30, 60, 90, 120, 150, 180, 240, 300, 600, 900, 1800, 3600];
-    return steps.find(s => s >= raw) ?? Math.ceil(raw / 3600) * 3600;
-  }
-  const p = 10 ** Math.floor(Math.log10(raw || 1));
-  const n = raw / p;
-  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
-}
-
-/** Histogramme : une barre par semaine / mois / année. Toucher une barre affiche sa valeur. */
-function BarChart({ data, color, fmt, time, selected, onSelect }: {
-  data: { label: string; value: number | null }[]; color: string; fmt: (v: number) => string; time: boolean;
-  selected: number; onSelect: (i: number) => void;
-}) {
-  const max = Math.max(0, ...data.map(d => d.value ?? 0)) || 1;
-  const W = 320, H = 160, top = 20, bottom = 22, left = 44;
-  const step = niceStep(max, time);
-  const ticks = [1, 2, 3].map(k => k * step).filter(t => t <= max * 1.15);
-  const yMax = Math.max(max, ticks[ticks.length - 1] ?? max);
-  const plotH = H - top - bottom;
-  const bw = (W - left) / data.length;
-  const y = (v: number) => H - bottom - (plotH * v) / yMax;
-  const sel = data[selected];
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full select-none" role="img" aria-label="Historique">
-      {/* Repères horizontaux */}
-      {ticks.map(t => (
-        <g key={t}>
-          <line x1={left} x2={W} y1={y(t)} y2={y(t)} stroke="var(--text-secondary)" strokeOpacity={0.18} strokeDasharray="3 4" />
-          <text x={left - 6} y={y(t) + 3} textAnchor="end" fontSize={9} fill="var(--text-secondary)">{fmt(t)}</text>
-        </g>
-      ))}
-      <line x1={left} x2={W} y1={H - bottom} y2={H - bottom} stroke="var(--text-secondary)" strokeOpacity={0.3} />
-      {data.map((d, i) => {
-        const h = d.value ? (plotH * d.value) / yMax : 0;
-        const x = left + i * bw + bw * 0.18;
-        const isSel = i === selected;
-        return (
-          <g key={i} onClick={() => d.value !== null && onSelect(i)} style={{ cursor: d.value !== null ? 'pointer' : 'default' }}>
-            {/* Zone de toucher : toute la colonne */}
-            <rect x={left + i * bw} y={0} width={bw} height={H - bottom} fill="transparent" />
-            {d.value !== null && (
-              <rect x={x} y={H - bottom - Math.max(h, 2)} width={bw * 0.64} height={Math.max(h, 2)} rx={3}
-                fill={color} fillOpacity={isSel ? 1 : 0.45} />
-            )}
-            {(data.length <= 6 || i % 2 === data.length % 2) && (
-              <text x={left + i * bw + bw / 2} y={H - 6} textAnchor="middle" fontSize={9}
-                fill={isSel ? 'var(--text-primary)' : 'var(--text-secondary)'} fontWeight={isSel ? 700 : 400}>{d.label}</text>
-            )}
-          </g>
-        );
-      })}
-      {sel?.value != null && (() => {
-        const cx = left + selected * bw + bw / 2;
-        const anchor = cx > W - 34 ? 'end' : cx < left + 30 ? 'start' : 'middle';
-        return (
-          <text x={anchor === 'end' ? W - 1 : anchor === 'start' ? left : cx} y={Math.max(11, y(sel.value) - 6)} textAnchor={anchor}
-            fontSize={11} fontWeight={700} fill="var(--text-primary)" pointerEvents="none">
-            {fmt(sel.value)}
-          </text>
-        );
-      })()}
-    </svg>
-  );
-}
-
 function ExerciseDetail({ ex, onClose }: { ex: ExerciseInfo | null; onClose: () => void }) {
   const accent = useAppStore(s => s.settings.accentColor);
-  const [period, setPeriod] = useState<Period>('week');
+  const [period, setPeriod] = useState<Period>('session');
   const [metricId, setMetricId] = useState<string | null>(null);
   const today = toLocalDateStr();
   const metrics = ex ? METRICS[ex.kind] : [];
@@ -123,8 +55,12 @@ function ExerciseDetail({ ex, onClose }: { ex: ExerciseInfo | null; onClose: () 
   // Nouvel exercice, nouvelle mesure ou nouvelle période : on revient à la plus récente
   useEffect(() => { setPicked(null); }, [ex?.key, metric?.id, period]);
   useEffect(() => { setMetricId(null); }, [ex?.key]);
-  const selLabel = data[selected] ? (period === 'week' ? `Semaine du ${data[selected].label}`
-    : period === 'month' ? format(parseISO(`${data[selected].key}-01`), 'MMMM yyyy', { locale: fr }) : data[selected].key) : '';
+  const titleOf = (d: typeof data[number]) => (period === 'session' ? format(parseISO(d.date!), 'EEE d MMM yyyy', { locale: fr }).replace(/\./g, '')
+    : period === 'week' ? `semaine du ${format(parseISO(d.key), 'd MMM', { locale: fr }).replace(/\./g, '')}`
+    : period === 'month' ? format(parseISO(`${d.key}-01`), 'MMMM yyyy', { locale: fr }) : d.key);
+  const points: ChartPoint[] = data.map(d => ({ key: d.key, axis: d.label, title: titleOf(d), value: d.value }));
+  const vals = data.map(d => d.value).filter((v): v is number => v !== null);
+  const avg = vals.length > 1 ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
   const recs = ex ? records(ex) : [];
 
   const header = ex && (
@@ -151,7 +87,7 @@ function ExerciseDetail({ ex, onClose }: { ex: ExerciseInfo | null; onClose: () 
           )}
 
           <div className="mt-4 flex rounded-xl p-1" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-            {([['week', 'Semaines'], ['month', 'Mois'], ['year', 'Année']] as const).map(([id, label]) => (
+            {([['session', 'Séances'], ['week', 'Semaines'], ['month', 'Mois'], ['year', 'Année']] as const).map(([id, label]) => (
               <button key={id} type="button" onClick={() => setPeriod(id)}
                 className="flex-1 rounded-lg py-2 text-sm font-semibold"
                 style={{ backgroundColor: period === id ? 'var(--bg-card)' : 'transparent', color: period === id ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
@@ -180,15 +116,13 @@ function ExerciseDetail({ ex, onClose }: { ex: ExerciseInfo | null; onClose: () 
 
           <div className="mt-3 rounded-2xl p-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
             <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-              {metric.label} · {metric.agg === 'sum' ? 'total' : metric.agg === 'avg' ? 'moyenne' : 'meilleure séance'} par {period === 'week' ? 'semaine' : period === 'month' ? 'mois' : 'année'}
+              {metric.label} · {period === 'session' ? `${data.length} dernière${data.length > 1 ? 's' : ''} séance${data.length > 1 ? 's' : ''}`
+                : `${metric.agg === 'sum' ? 'total' : metric.agg === 'avg' ? 'moyenne' : 'meilleure séance'} par ${period === 'week' ? 'semaine' : period === 'month' ? 'mois' : 'année'}`}
             </p>
-            {data[selected]?.value != null && (
-              <p className="mt-1 text-sm first-letter:uppercase" style={{ color: 'var(--text-primary)' }}>
-                {selLabel} : <b>{metric.fmt(data[selected].value!)}</b>
-              </p>
-            )}
-            <BarChart data={data} color={improved.includes(metric.id) ? GREEN : accent} fmt={metric.fmt}
-              time={['pace', 'totalDuration', 'maxDuration'].includes(metric.id)} selected={selected} onSelect={setPicked} />
+            <div className="mt-3">
+              <TouchChart data={points} color={improved.includes(metric.id) ? GREEN : accent} fmt={metric.fmt} selected={selected} onSelect={setPicked}
+                avg={period === 'session' ? avg : null} time={['pace', 'totalDuration', 'maxDuration'].includes(metric.id)} />
+            </div>
           </div>
 
           <h3 className="mt-6 text-[17px] font-bold" style={{ color: 'var(--text-primary)' }}>Records</h3>

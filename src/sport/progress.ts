@@ -191,10 +191,15 @@ export function records(ex: ExerciseInfo): Record_[] {
   return out;
 }
 
-export type Period = 'week' | 'month' | 'year';
+export type Period = 'session' | 'week' | 'month' | 'year';
 
 /** Valeurs regroupées par période (12 semaines, 12 mois, ou par année) */
 export function buckets(ex: ExerciseInfo, metric: Metric, period: Period, today: string) {
+  // Séance par séance : les 16 dernières où la mesure existe
+  if (period === 'session') {
+    return ex.points.filter(p => p.values[metric.id] !== undefined).slice(-16)
+      .map(p => ({ key: p.workoutId, label: format(parseISO(p.date), 'd/MM'), value: p.values[metric.id] as number | null, date: p.date }));
+  }
   const keyOf = (d: string) => period === 'week'
     ? format(startOfWeek(parseISO(d), { weekStartsOn: 1 }), 'yyyy-MM-dd')
     : period === 'month' ? d.slice(0, 7) : d.slice(0, 4);
@@ -224,7 +229,7 @@ export function buckets(ex: ExerciseInfo, metric: Metric, period: Period, today:
     }
     const label = period === 'week' ? format(parseISO(k), 'd/MM')
       : period === 'month' ? format(parseISO(`${k}-01`), 'MMM', { locale: fr }).replace('.', '') : k;
-    return { key: k, label, value };
+    return { key: k, label, value, date: undefined as string | undefined };
   });
 }
 

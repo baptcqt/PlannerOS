@@ -24,6 +24,13 @@ export interface HevyWorkout {
 export interface HealthDay {
   sleepSec?: number; sleepScore?: number; hrv?: number; restingHr?: number; steps?: number;
   stress?: number; bodyBattery?: number; vo2max?: number; weightKg?: number; intensityMin?: number; activeKcal?: number;
+  // Détail de la nuit (rangée sur le jour du réveil, comme dans Garmin Connect)
+  deepSec?: number; lightSec?: number; remSec?: number; awakeSec?: number;
+  sleepStart?: number; sleepEnd?: number; respiration?: number; spo2?: number; sleepStress?: number; awakeCount?: number;
+  /** Phases de la nuit : [début ms, fin ms, niveau] — 0 profond, 1 léger, 2 paradoxal, 3 éveil */
+  stages?: [number, number, number][];
+  // Journée
+  totalKcal?: number; distanceM?: number; floors?: number; minHr?: number; maxHr?: number; bbLow?: number;
 }
 export interface GarminSummary {
   type: string; distance: number | null; duration: number; movingDuration: number | null;

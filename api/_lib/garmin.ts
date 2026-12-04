@@ -6,7 +6,7 @@ import type { HevyWorkout } from './hevy.js';
 const BASE = process.env.GARMIN_API_BASE ?? 'https://personal.connectapi.garmin.com';
 const TOKEN_PATH = '/personalapitoken-service/personal-api/personal-api-key/token';
 
-interface GarminAccount { apiKey: string; token: string | null; tokenExp: number; since: string; connectedAt: number; healthAt?: number; schema?: number }
+interface GarminAccount { apiKey: string; token: string | null; tokenExp: number; since: string; connectedAt: number; healthAt?: number; schema?: number; /** Jour le plus ancien déjà lu pour la santé (remontée progressive) */ healthBack?: string }
 /** Version du format des activités : une version plus récente relit toute l'année */
 const SCHEMA = 2;
 
@@ -128,7 +128,17 @@ async function fetchActivities(acct: GarminAccount, from: Date) {
 export interface HealthDay {
   sleepSec?: number; sleepScore?: number; hrv?: number; restingHr?: number; steps?: number;
   stress?: number; bodyBattery?: number; vo2max?: number; weightKg?: number; intensityMin?: number; activeKcal?: number;
+  // Détail de la nuit (rangée sur le jour du réveil, comme dans Garmin Connect)
+  deepSec?: number; lightSec?: number; remSec?: number; awakeSec?: number;
+  sleepStart?: number; sleepEnd?: number; respiration?: number; spo2?: number; sleepStress?: number; awakeCount?: number;
+  /** Phases de la nuit : [début ms, fin ms, niveau] — 0 profond, 1 léger, 2 paradoxal, 3 éveil */
+  stages?: [number, number, number][];
+  // Journée
+  totalKcal?: number; distanceM?: number; floors?: number; minHr?: number; maxHr?: number; bbLow?: number;
 }
+
+/** Champs numériques (tout sauf les phases) */
+type NumKey = Exclude<keyof HealthDay, 'stages'>;
 
 const DATE_KEYS = ['calendarDate', 'summaryDate', 'date', 'startDate', 'measurementDate'];
 const isDay = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v);
@@ -163,14 +173,17 @@ function byDay(json: unknown, out: Record<string, Record<string, unknown>[]> = {
   return out;
 }
 
-const HEALTH_SOURCES: { path: (a: string, b: string) => string; fields: Partial<Record<keyof HealthDay, string[]>> }[] = [
+const HEALTH_SOURCES: { path: (a: string, b: string) => string; fields: Partial<Record<NumKey, string[]>> }[] = [
   { path: (a, b) => `/sleep-service/sleep/dailySleepSummariesByDate?startDate=${a}&endDate=${b}`,
     fields: { sleepSec: ['sleepTimeSeconds', 'sleepTimeInSeconds', 'totalSleepTimeInSeconds', 'totalSleepSeconds', 'durationInSeconds'],
-      sleepScore: ['sleepScores.overall.value', 'overallSleepScore.value', 'sleepScore', 'overallScore', 'score'] } },
+      sleepScore: ['sleepScores.overall.value', 'overallSleepScore.value', 'sleepScore', 'overallScore', 'score'],
+      deepSec: ['deepSleepSeconds'], lightSec: ['lightSleepSeconds'], remSec: ['remSleepSeconds'], awakeSec: ['awakeSleepSeconds'] } },
   { path: (a, b) => `/usersummary-service/v2/dailysummaries?startDate=${a}&endDate=${b}`,
     fields: { restingHr: ['restingHeartRate', 'restingHeartRateInBeatsPerMinute'], steps: ['totalSteps', 'steps'],
       stress: ['averageStressLevel', 'avgStressLevel'], bodyBattery: ['bodyBatteryHighestValue', 'bodyBatteryChargedValue'],
-      intensityMin: ['intensityMinutes', 'vigorousIntensityMinutes'], activeKcal: ['activeKilocalories', 'activeKcal'] } },
+      intensityMin: ['intensityMinutes', 'vigorousIntensityMinutes'], activeKcal: ['activeKilocalories', 'activeKcal'],
+      totalKcal: ['totalKilocalories'], distanceM: ['totalDistanceMeters'], floors: ['floorsAscended'],
+      minHr: ['minHeartRate'], maxHr: ['maxHeartRate'], bbLow: ['bodyBatteryLowestValue'] } },
   { path: (a, b) => `/hrv-service/hrv/daily/${a}/${b}`, fields: { hrv: ['lastNightAvg', 'lastNight', 'weeklyAvg'] } },
   { path: (a, b) => `/metrics-service/metrics/maxmet/daily/${a}/${b}`, fields: { vo2max: ['generic.vo2MaxPreciseValue', 'generic.vo2MaxValue', 'vo2MaxPreciseValue', 'vo2MaxValue'] } },
   { path: (a, b) => `/weight-service/weight/range/${a}/${b}?includeAll=true`, fields: { weightKg: ['weight', 'weightInGrams'] } },
@@ -181,15 +194,42 @@ const HEALTH_SOURCES: { path: (a: string, b: string) => string; fields: Partial<
 ];
 
 /** Sources « un jour à la fois », utilisées quand la plage n'a rien donné pour ce jour */
-const DAY_SOURCES: { path: (d: string) => string; fields: Partial<Record<keyof HealthDay, string[]>> }[] = [
+const DAY_SOURCES: { path: (d: string) => string; fields: Partial<Record<NumKey, string[]>>; stages?: boolean }[] = [
   { path: d => `/sleep-service/sleep/dailySleep?date=${d}`,
-    fields: { sleepSec: ['dailySleepDTO.sleepTimeSeconds', 'sleepTimeSeconds'], sleepScore: ['dailySleepDTO.sleepScores.overall.value', 'sleepScores.overall.value'] } },
+    fields: { sleepSec: ['dailySleepDTO.sleepTimeSeconds', 'sleepTimeSeconds'], sleepScore: ['dailySleepDTO.sleepScores.overall.value', 'sleepScores.overall.value'],
+      deepSec: ['dailySleepDTO.deepSleepSeconds'], lightSec: ['dailySleepDTO.lightSleepSeconds'], remSec: ['dailySleepDTO.remSleepSeconds'],
+      awakeSec: ['dailySleepDTO.awakeSleepSeconds'], sleepStart: ['dailySleepDTO.sleepStartTimestampGMT'], sleepEnd: ['dailySleepDTO.sleepEndTimestampGMT'],
+      respiration: ['dailySleepDTO.averageRespirationValue'], spo2: ['dailySleepDTO.averageSpO2Value'],
+      sleepStress: ['dailySleepDTO.avgSleepStress'], awakeCount: ['dailySleepDTO.awakeCount'], hrv: ['avgOvernightHrv'], restingHr: ['restingHeartRate'] },
+    stages: true },
   { path: d => `/wellness-service/wellness/dailyHeartRate?date=${d}`, fields: { restingHr: ['restingHeartRate'] } },
 ];
 
-async function fetchHealth(acct: GarminAccount) {
-  // Deux fenêtres de 7 jours (certaines plages de Garmin sont limitées)
-  const windows = [[13, 7], [6, 0]].map(([a, b]) => [day(new Date(Date.now() - a * 86_400_000)), day(new Date(Date.now() - b * 86_400_000))]);
+/** Phases de la nuit (sleepLevels de Garmin) */
+function parseStages(json: unknown): [number, number, number][] | undefined {
+  const levels = (json as { sleepLevels?: { startGMT?: string; endGMT?: string; activityLevel?: number }[] })?.sleepLevels;
+  if (!Array.isArray(levels)) return undefined;
+  const ms = (v?: string) => (v ? Date.parse(/Z$|[+-]\d\d:?\d\d$/.test(v) ? v : `${v}Z`) : NaN);
+  const out = levels.map(l => [ms(l.startGMT), ms(l.endGMT), Math.round(l.activityLevel ?? -1)] as [number, number, number])
+    .filter(([a, b, lv]) => Number.isFinite(a) && Number.isFinite(b) && b > a && lv >= 0 && lv <= 3);
+  return out.length ? out.slice(0, 200) : undefined;
+}
+
+const DAY_MS = 86_400_000;
+/** Remontée de l'historique : jusqu'à un an, 14 jours de plus à chaque relecture */
+const HISTORY_DAYS = 365;
+const BACKFILL_DAYS = 14;
+
+async function fetchHealth(acct: GarminAccount, known: Record<string, HealthDay> = {}) {
+  // Fenêtres de 7 jours (certaines plages de Garmin sont limitées) : les 14 derniers jours,
+  // puis 14 jours plus anciens que tout ce qui a déjà été lu
+  const recent: [number, number][] = [[13, 7], [6, 0]];
+  const backFrom = acct.healthBack ? Math.round((Date.now() - Date.parse(acct.healthBack)) / DAY_MS) : 14;
+  const back: [number, number][] = backFrom < HISTORY_DAYS
+    ? [[backFrom + 6, backFrom], [backFrom + 13, backFrom + 7]].filter(([a]) => a <= HISTORY_DAYS + 7) as [number, number][]
+    : [];
+  const windows = [...recent, ...back].map(([a, b]) => [day(new Date(Date.now() - a * DAY_MS)), day(new Date(Date.now() - b * DAY_MS))]);
+  const oldest = back.length ? windows[windows.length - 1][0] : acct.healthBack;
   const days: Record<string, HealthDay> = {};
   const report: Record<string, string> = {};
   await Promise.all(HEALTH_SOURCES.map(async src => {
@@ -200,7 +240,7 @@ async function fetchHealth(acct: GarminAccount) {
       for (const json of parts) byDay(json, grouped);
       let found = 0;
       for (const [d, recs] of Object.entries(grouped)) {
-        for (const [field, names] of Object.entries(src.fields) as [keyof HealthDay, string[]][]) {
+        for (const [field, names] of Object.entries(src.fields) as [NumKey, string[]][]) {
           for (const r of recs) {
             let v = findNum(r, names);
             if (v === null) continue;
@@ -218,34 +258,40 @@ async function fetchHealth(acct: GarminAccount) {
       report[name] = e instanceof Error ? e.message : 'erreur';
     }
   }));
-  // Jours sans sommeil ou sans FC repos : on demande jour par jour (7 derniers jours)
+  // Détail jour par jour (7 derniers jours) : nuits sans phases, FC repos manquante ; aujourd'hui toujours relu
   for (const src of DAY_SOURCES) {
     const name = src.path('').split('?')[0].split('/').slice(1, 4).join('/');
-    const wanted = Object.keys(src.fields) as (keyof HealthDay)[];
-    const missing = Array.from({ length: 7 }, (_, i) => day(new Date(Date.now() - i * 86_400_000)))
-      .filter(d => wanted.some(f => days[d]?.[f] === undefined));
+    const has = (d: string, f: keyof HealthDay) => days[d]?.[f] !== undefined || known[d]?.[f] !== undefined;
+    const today = day(new Date());
+    const missing = Array.from({ length: 7 }, (_, i) => day(new Date(Date.now() - i * DAY_MS)))
+      .filter(d => d === today || (src.stages ? !has(d, 'stages') && !has(d, 'deepSec') : (['restingHr'] as const).some(f => !has(d, f))));
     let found = 0; let error = '';
     await Promise.all(missing.map(async d => {
       try {
         const json = await garmin<unknown>(acct, src.path(d));
-        for (const [field, names] of Object.entries(src.fields) as [keyof HealthDay, string[]][]) {
+        for (const [field, names] of Object.entries(src.fields) as [NumKey, string[]][]) {
           const v = findNum(json, names);
           if (v !== null && v > 0) { (days[d] ??= {})[field] = v; found++; }
         }
+        if (src.stages) { const st = parseStages(json); if (st) (days[d] ??= {}).stages = st; }
       } catch (e) { error = e instanceof Error ? e.message : 'erreur'; }
     }));
     if (missing.length) report[name] = found ? `ok (${found})` : error || 'aucune donnée reconnue';
   }
-  return { days, report };
+  return { days, report, oldest };
 }
 
 async function refreshHealth(space: string, acct: GarminAccount, force = false) {
   if (!force && acct.healthAt && Date.now() - acct.healthAt < HEALTH_EVERY_MS) return acct;
-  const { days, report } = await fetchHealth(acct);
   const store = getStore();
-  await store.hashSet(k.health(space), days);
+  const known = (await store.hashGetAll<HealthDay>(k.health(space))) ?? {};
+  const { days, report, oldest } = await fetchHealth(acct, known);
+  // Fusion jour par jour : une relecture partielle n'efface pas ce qu'on savait déjà
+  const merged: Record<string, HealthDay> = {};
+  for (const [d, v] of Object.entries(days)) merged[d] = { ...known[d], ...v };
+  if (Object.keys(merged).length) await store.hashSet(k.health(space), merged);
   await store.kvSet(k.report(space), report);
-  return { ...acct, healthAt: Date.now() };
+  return { ...acct, healthAt: Date.now(), healthBack: oldest };
 }
 
 export async function garminConnect(space: string, apiKey: string) {

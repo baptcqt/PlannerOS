@@ -10,7 +10,7 @@ import { GLANCE_TILES, GROUPS, tileById, type GlanceCtx } from '@/sport/glance';
 import { GlanceTileView } from './GlanceTile';
 import { useHaptics } from '@/hooks/useHaptics';
 
-const MAX_SHOWN = 30;
+const MAX_SHOWN = 40;
 const HOLD_MS = 250;
 
 interface Press {

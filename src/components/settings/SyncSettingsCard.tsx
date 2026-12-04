@@ -54,6 +54,7 @@ export function SyncSettingsCard({ onStatus }: { onStatus: (msg: string) => void
     if (!code) return;
     setSyncStatus({ state: 'syncing' });
     try {
+      window.dispatchEvent(new Event('planneros:calendars-refresh')); // calendriers importés aussi
       const { sent, received } = await syncNow(code);
       if (received > 0) await loadTasks();
       setSyncStatus({ state: 'idle', message: null, lastSyncedAt: Date.now() });
@@ -79,7 +80,7 @@ export function SyncSettingsCard({ onStatus }: { onStatus: (msg: string) => void
         </h4>
         <p className="text-xs leading-relaxed mt-1" style={{ color: 'var(--text-secondary)' }}>
           Retrouve tes tâches sur ton téléphone et ton ordinateur. Pas de compte : les appareils
-          qui ont le même code partagent leurs tâches. Les réglages restent propres à chaque appareil.
+          qui ont le même code partagent leurs tâches, leur budget et leurs calendriers importés. Les autres réglages restent propres à chaque appareil.
         </p>
       </div>
 

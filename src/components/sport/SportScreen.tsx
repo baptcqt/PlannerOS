@@ -28,6 +28,7 @@ import { PlanSheet } from './PlanSheet';
 import { MatchDialog } from './MatchDialog';
 import { GlanceEditor } from './GlanceEditor';
 import { GlanceTileView } from './GlanceTile';
+import { GlanceDetail } from './GlanceDetail';
 import { NotificationsSheet } from './NotificationsSheet';
 import { ExerciseStats } from './ExerciseStats';
 import { SyncSheet } from './SyncSheet';
@@ -182,6 +183,7 @@ export function SportScreen() {
   const [weekOffset, setWeekOffset] = useState(0);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [openWorkout, setOpenWorkout] = useState<HevyWorkout | null>(null);
+  const [tileOpen, setTileOpen] = useState<string | null>(null);
   const [planOpen, setPlanOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
@@ -360,6 +362,7 @@ export function SportScreen() {
   }
 
   const glance = plan.glance.filter(id => tileById(id));
+  const openTile = (id: string) => { vibrateLight(); setTileOpen(id); };
   const top = glance.slice(0, 3);
   // « Voir plus » : rangé par catégorie
   const more = GROUPS.map(g => ({ g, ids: glance.slice(3).filter(id => tileById(id)!.group === g.id) })).filter(x => x.ids.length);
@@ -419,7 +422,7 @@ export function SportScreen() {
         {/* Coup d'œil */}
         <div>
           <div className="grid grid-cols-3 gap-2">
-            {top.map(id => <GlanceTileView key={id} id={id} ctx={ctx} />)}
+            {top.map(id => <GlanceTileView key={id} id={id} ctx={ctx} onPress={openTile} />)}
           </div>
           {moreOpen && (
             <div className="mt-3 space-y-3">
@@ -429,7 +432,7 @@ export function SportScreen() {
                     <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: g.color }} />{g.label}
                   </p>
                   <div className="grid grid-cols-3 gap-2">
-                    {ids.map(id => <GlanceTileView key={id} id={id} ctx={ctx} />)}
+                    {ids.map(id => <GlanceTileView key={id} id={id} ctx={ctx} onPress={openTile} />)}
                   </div>
                 </div>
               ))}
@@ -486,6 +489,8 @@ export function SportScreen() {
         <ExerciseStats exercises={exercises} openKey={exerciseKey} onOpen={setExerciseKey} />
       </div>
 
+      <GlanceDetail id={tileOpen} ctx={ctx} onClose={() => setTileOpen(null)}
+        onOpenWorkout={w => { setTileOpen(null); setOpenWorkout(w); }} />
       <SessionSheet session={openWorkout ? null : openSession} workout={openWorkout} pager={pager}
         onClose={() => { setOpenKey(null); setOpenWorkout(null); setPager(null); }}
         onExercise={key => { vibrateLight(); setExerciseKey(key); }} />
@@ -545,7 +550,7 @@ export function SportScreen() {
           </motion.div>
         )}
       </AnimatePresence>
-      <BottomSheet open={!!flameNotice && !planOpen && !openKey && !openWorkout && !editorOpen && !notifOpen && !syncOpen && !calendarOpen}
+      <BottomSheet open={!!flameNotice && !planOpen && !openKey && !openWorkout && !tileOpen && !editorOpen && !notifOpen && !syncOpen && !calendarOpen}
         onClose={() => closeNotice(false)} height="70dvh" z={60}>
         {flameNotice && (
           <div className="px-5 pb-8 text-center">
@@ -569,7 +574,7 @@ export function SportScreen() {
           </div>
         )}
       </BottomSheet>
-      <MatchDialog question={planOpen || openKey || openWorkout || editorOpen || notifOpen || syncOpen || selecting || calendarOpen ? null : question} onAnswer={answer} />
+      <MatchDialog question={planOpen || openKey || openWorkout || tileOpen || editorOpen || notifOpen || syncOpen || selecting || calendarOpen ? null : question} onAnswer={answer} />
     </div>
   );
 }

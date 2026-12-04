@@ -20,11 +20,21 @@ interface Extras { watch: HevyWorkout[]; health: Record<string, HealthDay>; repo
 /** Tuiles par défaut ajoutées une fois (sommeil, km courus) */
 function withDefaults(stored: Partial<SportPlan>): SportPlan {
   const plan: SportPlan = { ...emptyPlan(), ...stored };
-  if ((stored.glanceV ?? 0) >= 3 || !stored.glance) return { ...plan, glanceV: 3 };
+  if (!stored.glance) return { ...plan, glanceV: 4 };
+  if ((stored.glanceV ?? 0) >= 4) return plan;
+  if ((stored.glanceV ?? 0) === 3) return { ...plan, glance: addSleepTiles(stored.glance), glanceV: 4 };
   // Nouveau catalogue : les 3 tuiles de base deviennent des tuiles comme les autres
   const old = stored.glance.map(id => LEGACY_TILES[id] ?? id).filter(id => tileById(id));
   const base = DEFAULT_GLANCE.slice(0, 3);
-  return { ...plan, glance: [...base, ...old.filter(id => !base.includes(id))], glanceV: 3 };
+  return { ...plan, glance: addSleepTiles([...base, ...old.filter(id => !base.includes(id))]), glanceV: 4 };
+}
+
+/** Nouvelles tuiles sommeil (nuit dernière, coucher) : ajoutées une fois, juste avant « Sommeil » */
+function addSleepTiles(list: string[]) {
+  const add = ['sleepLastNight', 'bedtime'].filter(id => !list.includes(id));
+  if (!add.length) return list;
+  const at = list.indexOf('sleepAvg');
+  return at < 0 ? [...list, ...add] : [...list.slice(0, at), add[0], list[at], ...add.slice(1), ...list.slice(at + 1)];
 }
 
 export interface SyncSource { at: number | null; healthAt?: number | null; error: string | null; tried: number }

@@ -47,10 +47,11 @@ import { importICSFromURL } from '@/lib/icsParser';
 let lastFeedRefresh = 0;
 /** Abonnements (adresses .ics) et choix par événement : partagés entre appareils avec le code de synchro */
 const feedsKey = (feeds: CalendarFeed[]) => JSON.stringify(feeds.map(({ lastSynced: _l, ...f }) => f));
-async function syncCalendarPrefs() {
+/** Abonnements partagés par le code de synchro ; true si ceux d'un autre appareil ont été appliqués ici */
+async function syncCalendarPrefs(): Promise<boolean> {
   const { settings, updateSettings } = useAppStore.getState();
   usePrefs.getState().setCode(settings.syncCode ?? null);
-  if (!settings.syncCode) return;
+  if (!settings.syncCode) return false;
   const local = settings.calendarFeeds ?? [];
   if (!getFeeds() && local.length) usePrefs.getState().put('cfg:feeds', local); // premier appareil : on envoie
   await usePrefs.getState().sync();
@@ -60,12 +61,16 @@ async function syncCalendarPrefs() {
     await updateSettings({ calendarFeeds: remote.feeds.map(f => ({ ...f, lastSynced: local.find(l => l.id === f.id)?.lastSynced })) });
     // Abonnement supprimé sur un autre appareil : ses événements disparaissent ici aussi
     for (const f of local) if (!remote.feeds.some(r => r.id === f.id)) await useAppStore.getState().mirrorFeed(f.id, []);
+    return true;
   }
+  return false;
 }
+/** Synchro des abonnements à chaque fois (rapide) ; relecture des calendriers au plus toutes les 30 min,
+ *  ou tout de suite si un autre appareil a ajouté / retiré un calendrier */
 async function refreshCalendarFeeds(force = false) {
-  if (!force && Date.now() - lastFeedRefresh < 30 * 60_000) return;
+  const changed = await syncCalendarPrefs().catch(() => false);
+  if (!force && !changed && Date.now() - lastFeedRefresh < 30 * 60_000) return;
   lastFeedRefresh = Date.now();
-  await syncCalendarPrefs().catch(() => undefined);
   for (const feed of useAppStore.getState().settings.calendarFeeds ?? []) {
     if (!feed.enabled) continue;
     try {
@@ -129,6 +134,8 @@ export function App() {
       // Calendriers importés : au démarrage, puis au retour sur l'app (au plus toutes les 30 min)
       void refreshCalendarFeeds();
       useAppStore.subscribe((st, prev) => {
+        // Code de synchro saisi ou changé : on récupère (ou on envoie) les calendriers tout de suite
+        if (st.settings.syncCode !== prev.settings.syncCode) void refreshCalendarFeeds(true);
         if (st.settings.calendarFeeds === prev.settings.calendarFeeds) return;
         const feeds = st.settings.calendarFeeds ?? [];
         const cur = getFeeds();
@@ -137,6 +144,9 @@ export function App() {
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') void refreshCalendarFeeds();
       });
+      window.addEventListener('planneros:calendars-refresh', () => void refreshCalendarFeeds(true));
+      // App ouverte (ordinateur) : on regarde toutes les 2 min si un autre appareil a changé les calendriers
+      window.setInterval(() => { if (document.visibilityState === 'visible') void refreshCalendarFeeds(); }, 120_000);
     });
   }, [initialize, addTask, importTasksBulk, setRescheduleOpen]);
 
