@@ -8,6 +8,8 @@ import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { playCompletionSound } from '@/lib/audio';
 import { minutesToTime, timeToMinutes } from '@/lib/dateUtils';
+import { SourceBadge } from '@/components/common/SourceBadge';
+import { setOverride } from '@/lib/prefs';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 
 const VISIBLE = 2;
@@ -45,6 +47,7 @@ export function OverlapGroup({ tasks, date, onDetailOpen, compact = false, densi
   const hidden = tasks.length - VISIBLE;
 
   const complete = async (task: TaskItem) => {
+    if (task.source === 'calendar_ics') setOverride(task.id, { done: !task.completed });
     if (!isDone(task, date)) {
       vibrateSuccess();
       if (settings.soundEnabled) playCompletionSound(settings.soundPreset);
@@ -69,6 +72,7 @@ export function OverlapGroup({ tasks, date, onDetailOpen, compact = false, densi
         <div className="grid grid-cols-2 gap-2">
           {shown.map(task => {
             const done = isDone(task, date);
+            const isICS = task.source === 'calendar_ics';
             const end = minutesToTime(timeToMinutes(task.startTime!) + task.durationMinutes);
             return (
               <motion.div
@@ -79,7 +83,7 @@ export function OverlapGroup({ tasks, date, onDetailOpen, compact = false, densi
                 className={`relative flex cursor-pointer flex-col gap-1 select-none ${minimal ? 'rounded-xl px-2.5 py-1.5' : 'rounded-2xl p-2.5'}`}
                 style={{
                   backgroundColor: 'var(--bg-secondary)',
-                  borderLeft: `4px solid ${task.color}`,
+                  borderLeft: `4px ${isICS ? 'dashed' : 'solid'} ${task.color}`,
                   opacity: done ? 0.58 : compact ? 0.5 : 1,
                   minHeight: cardMinHeight(task.durationMinutes, compact, density),
                 }}
@@ -90,6 +94,7 @@ export function OverlapGroup({ tasks, date, onDetailOpen, compact = false, densi
                     <span className="text-[11px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
                       {task.startTime}–{end}
                     </span>
+                    {isICS && <SourceBadge task={task} size={11} />}
                   </div>
                 )}
                 <span

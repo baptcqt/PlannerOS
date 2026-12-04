@@ -1,4 +1,7 @@
 // Racine de l'application Routine (clone complet Structured PWA)
+import { getFeeds, usePrefs } from '@/lib/prefs';
+import type { CalendarFeed } from '@/types';
+import { AIBubble } from '@/components/layout/AIBubble';
 import { useEffect, lazy, Suspense } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { useShallow } from 'zustand/react/shallow';
@@ -24,6 +27,9 @@ function lazyWithReload<T>(load: () => Promise<T>, pick: (m: T) => React.Compone
     }
   });
 }
+const SportScreen = lazyWithReload(() => import('@/components/sport/SportScreen'), m => m.SportScreen);
+const BudgetScreen = lazyWithReload(() => import('@/components/budget/BudgetScreen'), m => m.BudgetScreen);
+const MovementSheet = lazyWithReload(() => import('@/components/budget/MovementSheet'), m => m.MovementSheet);
 const AIScreen = lazyWithReload(() => import('@/components/ai/AIScreen'), m => m.AIScreen);
 const SettingsScreen = lazyWithReload(() => import('@/components/settings/SettingsScreen'), m => m.SettingsScreen);
 const RescheduleScreen = lazyWithReload(() => import('@/components/reschedule/RescheduleScreen'), m => m.RescheduleScreen);
@@ -32,10 +38,43 @@ import { TaskModal } from '@/components/task/TaskModal';
 import { FocusTimer } from '@/components/focus/FocusTimer';
 import { ReminderCenter } from '@/components/layout/ReminderCenter';
 import { SyncManager } from '@/components/layout/SyncManager';
+import { HevyManager } from '@/components/sport/HevyManager';
 import { CelebrationToast } from '@/components/layout/CelebrationToast';
 import { toLocalDateStr } from '@/lib/dateUtils';
 import { guessIcon, guessColor } from '@/lib/nlp';
 import { importICSFromURL } from '@/lib/icsParser';
+
+let lastFeedRefresh = 0;
+/** Abonnements (adresses .ics) et choix par événement : partagés entre appareils avec le code de synchro */
+const feedsKey = (feeds: CalendarFeed[]) => JSON.stringify(feeds.map(({ lastSynced: _l, ...f }) => f));
+async function syncCalendarPrefs() {
+  const { settings, updateSettings } = useAppStore.getState();
+  usePrefs.getState().setCode(settings.syncCode ?? null);
+  if (!settings.syncCode) return;
+  const local = settings.calendarFeeds ?? [];
+  if (!getFeeds() && local.length) usePrefs.getState().put('cfg:feeds', local); // premier appareil : on envoie
+  await usePrefs.getState().sync();
+  const remote = getFeeds();
+  if (remote && feedsKey(remote.feeds) !== feedsKey(local)) {
+    // Garde la date de dernière actualisation locale de chaque abonnement
+    await updateSettings({ calendarFeeds: remote.feeds.map(f => ({ ...f, lastSynced: local.find(l => l.id === f.id)?.lastSynced })) });
+    // Abonnement supprimé sur un autre appareil : ses événements disparaissent ici aussi
+    for (const f of local) if (!remote.feeds.some(r => r.id === f.id)) await useAppStore.getState().mirrorFeed(f.id, []);
+  }
+}
+async function refreshCalendarFeeds(force = false) {
+  if (!force && Date.now() - lastFeedRefresh < 30 * 60_000) return;
+  lastFeedRefresh = Date.now();
+  await syncCalendarPrefs().catch(() => undefined);
+  for (const feed of useAppStore.getState().settings.calendarFeeds ?? []) {
+    if (!feed.enabled) continue;
+    try {
+      await useAppStore.getState().mirrorFeed(feed.id, await importICSFromURL(feed.url, feed.color, feed.id));
+    } catch {
+      // hors ligne : on réessaiera au prochain retour sur l'app
+    }
+  }
+}
 
 export function App() {
   const {
@@ -87,17 +126,17 @@ export function App() {
         window.history.replaceState({}, '', window.location.pathname);
       }
 
-      // Synchronisation silencieuse des abonnements .ics au démarrage
-      const feeds = useAppStore.getState().settings.calendarFeeds ?? [];
-      for (const feed of feeds) {
-        if (!feed.enabled) continue;
-        try {
-          const parsed = await importICSFromURL(feed.url, feed.color);
-          await importTasksBulk(parsed);
-        } catch {
-          // Ignorer silencieusement si hors-ligne
-        }
-      }
+      // Calendriers importés : au démarrage, puis au retour sur l'app (au plus toutes les 30 min)
+      void refreshCalendarFeeds();
+      useAppStore.subscribe((st, prev) => {
+        if (st.settings.calendarFeeds === prev.settings.calendarFeeds) return;
+        const feeds = st.settings.calendarFeeds ?? [];
+        const cur = getFeeds();
+        if (!cur || feedsKey(cur.feeds) !== feedsKey(feeds)) usePrefs.getState().put('cfg:feeds', feeds);
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') void refreshCalendarFeeds();
+      });
     });
   }, [initialize, addTask, importTasksBulk, setRescheduleOpen]);
 
@@ -144,6 +183,8 @@ export function App() {
         {activeTab === 'inbox' && <InboxScreen />}
         {activeTab === 'agenda' && <AgendaScreen />}
         <Suspense fallback={null}>
+          {activeTab === 'sport' && <SportScreen />}
+          {activeTab === 'budget' && <BudgetScreen />}
           {activeTab === 'ai' && <AIScreen />}
           {activeTab === 'settings' && <SettingsScreen />}
         </Suspense>
@@ -151,6 +192,8 @@ export function App() {
 
       {/* Barre de navigation flottante + FAB */}
       <BottomNav />
+      <AIBubble />
+      <Suspense fallback={null}>{activeTab === 'budget' && <MovementSheet />}</Suspense>
 
       {/* Modale de création / édition */}
       <TaskModal />
@@ -169,6 +212,7 @@ export function App() {
 
       {/* Synchro des tâches entre appareils */}
       <SyncManager />
+      <HevyManager />
 
       {/* Bravo quand une tâche est finie en avance */}
       <CelebrationToast />

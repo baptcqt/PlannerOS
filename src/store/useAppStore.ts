@@ -1,9 +1,10 @@
 // Store global Zustand – gestion d'état de l'application
+import { getOverride } from '@/lib/prefs';
 import { create } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
 import type { TaskItem, AppSettings, TabId, TaskDraft } from '@/types';
 import { db, initDemoData, getSettings, saveSettings, DEFAULT_SETTINGS } from '@/lib/db';
-import { generateId, toLocalDateStr } from '@/lib/dateUtils';
+import { generateId, toLocalDateStr, isSubtaskDone } from '@/lib/dateUtils';
 import { guessIcon, guessColor } from '@/lib/nlp';
 
 interface AppState {
@@ -47,6 +48,10 @@ interface AppState {
   loadTasks: () => Promise<void>;
   addTask: (task: Omit<TaskItem, 'id' | 'createdAt'>) => Promise<void>;
   importTasksBulk: (tasks: TaskItem[]) => Promise<number>;
+  /** Remplace exactement les événements d'un abonnement .ics (miroir en lecture seule) */
+  mirrorFeed: (feedId: string, tasks: TaskItem[] | null) => Promise<{ total: number; added: number; removed: number }>;
+  /** Retire des événements importés de l'appareil, sans les marquer supprimés pour la synchro */
+  removeImported: (ids: string[]) => Promise<void>;
   updateTask: (id: string, updates: Partial<TaskItem>) => Promise<void>;
   deleteTask: (id: string) => Promise<void>;
   /** Supprime plusieurs tâches d'un coup (tombstones pour la synchro) */
@@ -165,6 +170,46 @@ export const useAppStore = create<AppState>()(
       await db.tasks.bulkAdd(toInsert);
       set(state => ({ tasks: [...state.tasks, ...toInsert] }));
       return toInsert.length;
+    },
+
+    mirrorFeed: async (feedId, incoming) => {
+      // Choix faits sur les événements (synchronisés) : masqué, icône, fait, TGV Max confirmé
+      const list = (incoming ?? []).flatMap(t => {
+        const o = getOverride(t.id);
+        if (o.hidden) return [];
+        return [{
+          ...t,
+          ...(o.icon ? { icon: o.icon } : {}),
+          ...(o.done ? { completed: true, completedDates: [t.date!] } : {}),
+          ...(o.confirmed ? { trainConfirmed: true } : {}),
+        }];
+      });
+      const byId = new Map(list.map(t => [t.id, t]));
+      // Anciens imports (avant la lecture seule) : id aléatoire, sans abonnement. On retire
+      // ceux qui viennent de ce flux (même UID) pour supprimer les doublons d'avant.
+      const uids = new Set(list.map(t => t.externalId?.split('|')[0]).filter(Boolean));
+      const current = get().tasks;
+      const stale = current.filter(t => t.source === 'calendar_ics' && (
+        (t.feedId === feedId && !byId.has(t.id)) ||
+        (!t.feedId && (incoming === null || uids.has(t.externalId?.split('__')[0])))
+      ));
+      const existing = new Set(current.map(t => t.id));
+      const added = list.filter(t => !existing.has(t.id)).length;
+      // Pas de « suppression » enregistrée : ces événements ne sont jamais synchronisés,
+      // chaque appareil relit lui-même le calendrier.
+      await db.transaction('rw', db.tasks, async () => {
+        if (stale.length) await db.tasks.bulkDelete(stale.map(t => t.id));
+        if (list.length) await db.tasks.bulkPut(list);
+      });
+      const gone = new Set(stale.map(t => t.id));
+      set(state => ({ tasks: [...state.tasks.filter(t => !gone.has(t.id) && !byId.has(t.id)), ...list] }));
+      return { total: list.length, added, removed: stale.length };
+    },
+
+    removeImported: async (ids) => {
+      await db.tasks.bulkDelete(ids);
+      const gone = new Set(ids);
+      set(state => ({ tasks: state.tasks.filter(t => !gone.has(t.id)) }));
     },
 
     updateTask: async (id, updates) => {
@@ -315,7 +360,8 @@ export const useAppStore = create<AppState>()(
         completed: series.completedDates?.includes(date) ?? false,
         completedDates: [],
         excludedDates: undefined,
-        subtasks: series.subtasks.map(s => ({ ...s, id: generateId() })),
+        subtasks: series.subtasks.map(s => ({ ...s, id: generateId(), completed: isSubtaskDone(series, s.id, date) })),
+        subtaskDates: undefined,
         createdAt: Date.now(),
         ...updates,
       };
@@ -410,6 +456,7 @@ export const useAppStore = create<AppState>()(
           alerts: taskDraft.alerts,
           energyLevel: taskDraft.energyLevel,
           subtasks: taskDraft.subtasks,
+          ...(taskDraft.sportFor ? { sportFor: taskDraft.sportFor } : {}),
         });
       } else {
         await get().addTask({
@@ -428,6 +475,7 @@ export const useAppStore = create<AppState>()(
           alerts: taskDraft.alerts,
           energyLevel: taskDraft.energyLevel,
           subtasks: taskDraft.subtasks,
+          sportFor: taskDraft.sportFor,
           source: 'user',
         });
       }

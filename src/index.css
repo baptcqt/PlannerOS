@@ -84,3 +84,11 @@ select {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Défilement horizontal sans barre ni indicateur (rangées de filtres) */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

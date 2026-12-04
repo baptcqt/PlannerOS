@@ -49,6 +49,13 @@ export interface PushStore {
   feedGetSpace(token: string): Promise<string | null>;
   feedGetToken(spaceId: string): Promise<string | null>;
   feedSet(spaceId: string, token: string | null): Promise<void>;
+  /** Stockage générique (intégrations : Hevy…) */
+  kvGet<T>(k: string): Promise<T | null>;
+  kvSet(k: string, value: unknown): Promise<void>;
+  kvDel(k: string): Promise<void>;
+  hashSet(k: string, fields: Record<string, unknown>): Promise<void>;
+  hashDel(k: string, fields: string[]): Promise<void>;
+  hashGetAll<T>(k: string): Promise<Record<string, T>>;
 }
 
 const SYNC_TTL_SECONDS = 60 * 60 * 24 * 365; // espace oublié après 1 an sans synchro
@@ -143,6 +150,34 @@ class RedisStore implements PushStore {
     await tx.exec();
   }
 
+  async kvGet<T>(k: string) {
+    return (await this.redis.get<T>(k)) ?? null;
+  }
+
+  async kvSet(k: string, value: unknown) {
+    await this.redis.set(k, value, { ex: SYNC_TTL_SECONDS });
+  }
+
+  async kvDel(k: string) {
+    await this.redis.del(k);
+  }
+
+  async hashSet(k: string, fields: Record<string, unknown>) {
+    if (!Object.keys(fields).length) return;
+    const tx = this.redis.multi();
+    tx.hset(k, fields);
+    tx.expire(k, SYNC_TTL_SECONDS);
+    await tx.exec();
+  }
+
+  async hashDel(k: string, fields: string[]) {
+    if (fields.length) await this.redis.hdel(k, ...fields);
+  }
+
+  async hashGetAll<T>(k: string) {
+    return (await this.redis.hgetall<Record<string, T>>(k)) ?? {};
+  }
+
   async claimDue(now: number, limit: number) {
     const members = await this.redis.zrange<string[]>(key.due, 0, now, {
       byScore: true,
@@ -170,6 +205,34 @@ class RedisStore implements PushStore {
 
 class MemoryStore implements PushStore {
   private spaces = new Map<string, Record<string, SyncRecord>>();
+  private kv = new Map<string, unknown>();
+  private hashes = new Map<string, Record<string, unknown>>();
+
+  async kvGet<T>(k: string) {
+    return (this.kv.get(k) as T) ?? null;
+  }
+
+  async kvSet(k: string, value: unknown) {
+    this.kv.set(k, value);
+  }
+
+  async kvDel(k: string) {
+    this.kv.delete(k);
+  }
+
+  async hashSet(k: string, fields: Record<string, unknown>) {
+    this.hashes.set(k, { ...(this.hashes.get(k) ?? {}), ...fields });
+  }
+
+  async hashDel(k: string, fields: string[]) {
+    const h = { ...(this.hashes.get(k) ?? {}) };
+    for (const f of fields) delete h[f];
+    this.hashes.set(k, h);
+  }
+
+  async hashGetAll<T>(k: string) {
+    return { ...(this.hashes.get(k) ?? {}) } as Record<string, T>;
+  }
   private feeds = new Map<string, string>();
   private feedOf = new Map<string, string>();
 

@@ -237,3 +237,21 @@ export function recurrenceLabel(task: Pick<TaskItem, 'recurrence' | 'recurrenceD
     }
   }
 }
+
+/**
+ * Sous-tâche cochée pour cette occurrence ? Pour une tâche récurrente, chaque
+ * date a ses propres coches ; avant la première coche d'une date, on reprend
+ * l'ancien état partagé seulement si l'occurrence a été terminée ce jour-là.
+ */
+export function isSubtaskDone(task: TaskItem, subtaskId: string, date: string): boolean {
+  const sub = task.subtasks.find(s => s.id === subtaskId);
+  if (!sub) return false;
+  if (task.recurrence === 'none') return sub.completed;
+  const forDate = task.subtaskDates?.[date];
+  if (forDate) return forDate.includes(subtaskId);
+  return sub.completed && (task.completedDates ?? []).includes(date);
+}
+
+export function subtaskDoneCount(task: TaskItem, date: string): number {
+  return task.subtasks.filter(s => isSubtaskDone(task, s.id, date)).length;
+}

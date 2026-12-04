@@ -66,7 +66,7 @@ export function ReminderCenter() {
     }))
   );
   const {
-    overdueRemindersEnabled, morningPlanEnabled, morningPlanTime, rescheduleReminderTime,
+    overdueRemindersEnabled, morningPlanEnabled, morningPlanTime, rescheduleReminderTime, trainConfirmReminderEnabled,
   } = settings;
   const [toasts, setToasts] = useState<Reminder[]>([]);
 
@@ -74,7 +74,7 @@ export function ReminderCenter() {
   // (avec un délai pour regrouper les modifications) et au retour sur l'app.
   useEffect(() => {
     if (!settings.pushEnabled) return;
-    const options = { overdueRemindersEnabled, morningPlanEnabled, morningPlanTime, rescheduleReminderTime };
+    const options = { overdueRemindersEnabled, morningPlanEnabled, morningPlanTime, rescheduleReminderTime, trainConfirmReminderEnabled };
     const sync = () => void syncPushReminders(tasks, options).catch(() => undefined);
     const timer = window.setTimeout(sync, 2000);
     const onVisible = () => {
@@ -85,7 +85,7 @@ export function ReminderCenter() {
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [tasks, settings.pushEnabled, overdueRemindersEnabled, morningPlanEnabled, morningPlanTime, rescheduleReminderTime]);
+  }, [tasks, settings.pushEnabled, overdueRemindersEnabled, morningPlanEnabled, morningPlanTime, rescheduleReminderTime, trainConfirmReminderEnabled]);
 
   const dismiss = useCallback((id: string) => {
     setToasts(prev => prev.filter(t => t.id !== id));
@@ -95,7 +95,7 @@ export function ReminderCenter() {
     const check = () => {
       const now = Date.now();
       const due = computeReminders(tasks, now - LATE_TOLERANCE_MS, now, {
-        overdueRemindersEnabled, morningPlanEnabled, morningPlanTime, rescheduleReminderTime,
+        overdueRemindersEnabled, morningPlanEnabled, morningPlanTime, rescheduleReminderTime, trainConfirmReminderEnabled,
       });
       if (due.length === 0) return;
 
@@ -127,7 +127,7 @@ export function ReminderCenter() {
     };
   }, [
     tasks, settings.soundEnabled, settings.soundPreset, settings.hapticsEnabled, dismiss,
-    overdueRemindersEnabled, morningPlanEnabled, morningPlanTime, rescheduleReminderTime,
+    overdueRemindersEnabled, morningPlanEnabled, morningPlanTime, rescheduleReminderTime, trainConfirmReminderEnabled,
   ]);
 
   return (
@@ -139,9 +139,10 @@ export function ReminderCenter() {
             ? 'Tu as terminé ?'
             : r.kind === 'task'
               ? r.body
+              : r.kind === 'train' ? 'Confirme ton TGV Max'
               : r.kind === 'morning' ? 'Plan du matin' : 'Point du soir';
           const heading = r.subject ?? r.title;
-          const detail = r.kind === 'morning' || r.kind === 'evening' ? r.body : null;
+          const detail = r.kind === 'morning' || r.kind === 'evening' || r.kind === 'train' ? r.body.replace(`${r.subject} · `, '') : null;
           const close = () => dismiss(r.id);
 
           return (
@@ -187,6 +188,11 @@ export function ReminderCenter() {
                 {r.kind === 'task' && r.taskId && (
                   <ToastButton accent={settings.accentColor} primary onClick={() => { startFocus(r.taskId!, r.date); close(); }}>
                     <Play size={15} /> Lancer le Focus
+                  </ToastButton>
+                )}
+                {r.kind === 'train' && (
+                  <ToastButton accent={settings.accentColor} primary onClick={() => { window.open('https://www.sncf-connect.com/', '_blank', 'noopener'); close(); }}>
+                    Ouvrir SNCF Connect
                   </ToastButton>
                 )}
                 {r.kind !== 'late' && r.kind !== 'evening' && r.kind !== 'task' && (

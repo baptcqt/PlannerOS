@@ -30,6 +30,12 @@ export interface TaskItem {
   isAllDay: boolean;
   completed: boolean;
   completedDates?: string[]; // dates YYYY-MM-DD où la tâche récurrente a été complétée
+  /** Tâche récurrente : sous-tâches cochées par occurrence (date → ids) */
+  subtaskDates?: Record<string, string[]>;
+  /** Dates où la tâche a été cochée automatiquement par une séance Hevy */
+  sportAutoDates?: string[];
+  /** Séance du planning sport (date prévue) que cette tâche planifie ou replanifie */
+  sportFor?: string;
   excludedDates?: string[]; // occurrences supprimées ou déplacées d'une tâche récurrente
   focusSessions?: FocusSession[]; // temps réellement passé en mode Focus
   /** Dernier choix du mode Focus quand la tâche a déjà commencé */
@@ -46,6 +52,12 @@ export interface TaskItem {
   subtasks: SubTask[];
   source: 'user' | 'calendar_ics' | 'ai';
   externalId?: string;
+  /** Abonnement .ics d'origine (événement importé, en lecture seule) */
+  feedId?: string;
+  /** Origine de l'événement importé, pour l'icône */
+  provider?: 'icloud' | 'google' | 'other';
+  /** Train importé : TGV Max déjà confirmé (plus de rappel) */
+  trainConfirmed?: boolean;
   createdAt: number; // timestamp ms
 }
 
@@ -73,6 +85,8 @@ export interface AppSettings {
   morningPlanEnabled: boolean;
   morningPlanTime: string; // HH:mm
   overdueRemindersEnabled: boolean;
+  /** Rappel « Confirme ton TGV Max » 48 h avant chaque train détecté dans l'agenda */
+  trainConfirmReminderEnabled?: boolean;
   pushEnabled: boolean;
   energyMonitorEnabled: boolean;
   dailyEnergyBudget: number;
@@ -103,7 +117,7 @@ export interface FreeTimeSlot {
   endTime: string; // HH:mm
 }
 
-export type TabId = 'inbox' | 'agenda' | 'ai' | 'settings';
+export type TabId = 'inbox' | 'agenda' | 'sport' | 'budget' | 'ai' | 'settings';
 
 export interface NLPResult {
   title: string;
@@ -134,4 +148,6 @@ export interface TaskDraft {
   alerts: number[];
   energyLevel: EnergyLevel;
   subtasks: SubTask[];
+  /** Séance du planning sport que cette tâche planifie */
+  sportFor?: string;
 }

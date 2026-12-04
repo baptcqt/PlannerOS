@@ -1,7 +1,8 @@
 // Barre de navigation flottante en bas – pilule à gauche + FAB + à droite (style Structured)
 import type { ComponentType, CSSProperties } from 'react';
 import { motion } from 'framer-motion';
-import { Inbox, Sparkles, Settings, ListTodo, Plus } from 'lucide-react';
+import { Inbox, Settings, ListTodo, Plus, Dumbbell, Wallet } from 'lucide-react';
+import { useBudgetStore } from '@/budget/useBudgetStore';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import type { TabId } from '@/types';
@@ -17,7 +18,8 @@ interface TabConfig {
 const TABS: TabConfig[] = [
   { id: 'inbox', labelFr: 'Boîte', labelEn: 'Inbox', icon: Inbox },
   { id: 'agenda', labelFr: 'Agenda', labelEn: 'Timeline', icon: ListTodo },
-  { id: 'ai', labelFr: 'IA', labelEn: 'AI', icon: Sparkles },
+  { id: 'sport', labelFr: 'Sport', labelEn: 'Sport', icon: Dumbbell },
+  { id: 'budget', labelFr: 'Budget', labelEn: 'Budget', icon: Wallet },
   { id: 'settings', labelFr: 'Paramètres', labelEn: 'Settings', icon: Settings },
 ];
 
@@ -33,9 +35,7 @@ export function BottomNav() {
   );
   const { vibrateLight, vibrateMedium } = useHaptics();
 
-  const visibleTabs = settings.aiAssistantVisible
-    ? TABS
-    : TABS.filter(t => t.id !== 'ai');
+  const visibleTabs = TABS;
 
   const handleTabPress = (tabId: TabId) => {
     vibrateLight();
@@ -44,7 +44,9 @@ export function BottomNav() {
 
   const handleFabPress = () => {
     vibrateMedium();
-    if (activeTab === 'inbox') {
+    if (activeTab === 'budget') {
+      useBudgetStore.getState().openEditor({ type: 'expense' });
+    } else if (activeTab === 'inbox') {
       openCreateModal({ date: null, startTime: null });
     } else {
       openCreateModal({ date: selectedDate });
@@ -114,7 +116,7 @@ export function BottomNav() {
             backgroundColor: settings.accentColor,
             boxShadow: `0 6px 24px ${settings.accentColor}55`,
           }}
-          aria-label="Ajouter une tâche"
+          aria-label={activeTab === 'budget' ? 'Ajouter une dépense' : 'Ajouter une tâche'}
         >
           <Plus size={28} className="text-white" strokeWidth={2.5} />
         </motion.button>

@@ -1,4 +1,5 @@
 // Écran Paramètres complet – reproduction fidèle iOS + toutes fonctions PRO débloquées
+import { hiddenEvents, setOverride, usePrefs } from '@/lib/prefs';
 import { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -18,6 +19,8 @@ import { PresentationPreview } from './PresentationPreview';
 import { PushSettingsCard } from './PushSettingsCard';
 import { SyncSettingsCard } from './SyncSettingsCard';
 import { CalendarFeedCard } from './CalendarFeedCard';
+import { HevyCard } from './HevyCard';
+import { GarminCard } from './GarminCard';
 import { AIProfileField } from '@/components/ai/AIProfileField';
 import type { SoundPreset, AppIconTheme, DisplayDensity, TaskItem } from '@/types';
 
@@ -205,10 +208,11 @@ export function SettingsScreen() {
     const normalized = normalizeICSUrl(icsUrl);
     setIcsLoading(true);
     try {
-      const parsed = await importICSFromURL(normalized, settings.accentColor);
-      const added = await importTasksBulk(parsed);
+      const feedId = generateId();
+      const parsed = await importICSFromURL(normalized, settings.accentColor, feedId);
+      const { added } = await useAppStore.getState().mirrorFeed(feedId, parsed);
       const newFeed = {
-        id: generateId(),
+        id: feedId,
         name: icsFeedName.trim() || 'Calendrier iCloud / Web',
         url: normalized,
         color: settings.accentColor,
@@ -232,15 +236,15 @@ export function SettingsScreen() {
     if (!feed) return;
     setIcsLoading(true);
     try {
-      const parsed = await importICSFromURL(feed.url, feed.color);
-      const added = await importTasksBulk(parsed);
+      const parsed = await importICSFromURL(feed.url, feed.color, feed.id);
+      const { added, removed } = await useAppStore.getState().mirrorFeed(feed.id, parsed);
       await updateSettings({
         calendarFeeds: (settings.calendarFeeds ?? []).map(f =>
           f.id === feedId ? { ...f, lastSynced: Date.now() } : f
         ),
       });
       vibrateSuccess();
-      flashStatus(`${feed.name} synchronisé (${added} nouveaux événements).`);
+      flashStatus(`${feed.name} à jour (${added} ajouté${added > 1 ? 's' : ''}, ${removed} retiré${removed > 1 ? 's' : ''}).`);
     } catch {
       vibrateError();
       flashStatus(`Erreur lors de la synchronisation de ${feed.name}.`);
@@ -253,7 +257,10 @@ export function SettingsScreen() {
     await updateSettings({
       calendarFeeds: (settings.calendarFeeds ?? []).filter(f => f.id !== feedId),
     });
-    flashStatus('Abonnement supprimé.');
+    // Ses événements disparaissent de l'agenda
+    const mine = useAppStore.getState().tasks.filter(t => t.feedId === feedId);
+    if (mine.length) await useAppStore.getState().mirrorFeed(feedId, []);
+    flashStatus('Abonnement supprimé, ses événements aussi.');
   };
 
   const handleBulkReminders = async () => {
@@ -530,6 +537,10 @@ export function SettingsScreen() {
 
                 <CalendarFeedCard onStatus={flashStatus} />
 
+                <HevyCard onStatus={flashStatus} />
+
+                <GarminCard onStatus={flashStatus} />
+
                 <input ref={jsonInputRef} type="file" accept=".json" onChange={handleImportJSON} className="hidden" />
 
                 <button
@@ -627,6 +638,17 @@ export function SettingsScreen() {
                     <Toggle
                       checked={settings.overdueRemindersEnabled}
                       onChange={v => void updateSettings({ overdueRemindersEnabled: v })}
+                      accentColor={settings.accentColor}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-3 px-4 py-3.5 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+                    <div className="min-w-0">
+                      <span className="block text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Confirmer mes TGV Max</span>
+                      <span className="block text-xs" style={{ color: 'var(--text-secondary)' }}>Rappel 48 h avant chaque train de l'agenda (calendriers importés compris), dès que la confirmation ouvre</span>
+                    </div>
+                    <Toggle
+                      checked={!!settings.trainConfirmReminderEnabled}
+                      onChange={v => void updateSettings({ trainConfirmReminderEnabled: v })}
                       accentColor={settings.accentColor}
                     />
                   </div>
@@ -925,7 +947,7 @@ export function SettingsScreen() {
                     { key: 'smartColorEnabled' as const, label: 'Prédiction de couleur' },
                     { key: 'smartIconsEnabled' as const, label: 'Icônes intelligentes 2.0' },
                     { key: 'smartSuggestionsEnabled' as const, label: 'Suggestions 2.0' },
-                    { key: 'aiAssistantVisible' as const, label: "Afficher l'onglet IA" },
+                    { key: 'aiAssistantVisible' as const, label: 'Afficher la bulle IA' },
                   ].map((item, idx, arr) => (
                     <div
                       key={item.key}
@@ -1216,6 +1238,12 @@ export function SettingsScreen() {
                   </button>
                 </div>
 
+                <HiddenEvents onRestore={async (feedId) => {
+                  const feed = (settings.calendarFeeds ?? []).find(f => f.id === feedId);
+                  if (!feed) return;
+                  const parsed = await importICSFromURL(feed.url, feed.color, feed.id).catch(() => null);
+                  if (parsed) await useAppStore.getState().mirrorFeed(feed.id, parsed);
+                }} />
                 {(settings.calendarFeeds ?? []).length > 0 && (
                   <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
                     {(settings.calendarFeeds ?? []).map((feed, idx, arr) => (
@@ -1388,6 +1416,35 @@ export function SettingsScreen() {
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Événements importés masqués : on peut les réafficher */
+function HiddenEvents({ onRestore }: { onRestore: (feedId: string) => Promise<void> }) {
+  const items = usePrefs(st => st.items);
+  const accent = useAppStore(st => st.settings.accentColor);
+  const [open, setOpen] = useState(false);
+  const list = hiddenEvents(items);
+  if (!list.length) return null;
+  return (
+    <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
+      <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center justify-between px-4 py-3 text-left">
+        <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>Événements masqués ({list.length})</span>
+        <ChevronRight size={16} style={{ color: 'var(--text-secondary)', transform: open ? 'rotate(90deg)' : 'none' }} />
+      </button>
+      {open && list.map(ev => (
+        <div key={ev.id} className="flex items-center gap-3 px-4 py-2.5" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm" style={{ color: 'var(--text-primary)' }}>{ev.title ?? 'Événement'}</div>
+            {ev.date && <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>{ev.date.split('-').reverse().join('/')}</div>}
+          </div>
+          <button type="button" onClick={() => { setOverride(ev.id, { hidden: false }); if (ev.feedId) void onRestore(ev.feedId); }}
+            className="rounded-full px-3 py-1.5 text-[13px] font-semibold" style={{ backgroundColor: `${accent}22`, color: accent }}>
+            Réafficher
+          </button>
+        </div>
+      ))}
     </div>
   );
 }

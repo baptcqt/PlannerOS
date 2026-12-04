@@ -8,7 +8,7 @@ import { addDays } from 'date-fns';
 import type { AppSettings, TaskItem } from '@/types';
 import { getTasksForDate, toLocalDateStr, timeToMinutes, minutesToTime } from './dateUtils';
 
-export type ReminderKind = 'task' | 'late' | 'morning' | 'evening';
+export type ReminderKind = 'task' | 'late' | 'morning' | 'evening' | 'train';
 
 export interface Reminder {
   id: string; // stable, sert aussi de tag de notification
@@ -25,7 +25,16 @@ export interface Reminder {
 export type ReminderOptions = Pick<
   AppSettings,
   'overdueRemindersEnabled' | 'morningPlanEnabled' | 'morningPlanTime' | 'rescheduleReminderTime'
->;
+> & Partial<Pick<AppSettings, 'trainConfirmReminderEnabled'>>;
+
+/** Délai avant le départ à partir duquel on peut confirmer un TGV Max */
+export const TRAIN_CONFIRM_HOURS = 48;
+
+/** Un trajet en train (événement importé ou tâche) : TGV, Ouigo, SNCF, « Train vers… »… */
+export function isTrainEvent(task: Pick<TaskItem, 'title' | 'notes'>): boolean {
+  const text = `${task.title} ${task.notes ?? ''}`;
+  return /\b(tgv|ouigo|inoui|intercit[ée]s|eurostar|lyria|sncf|train|trajet en train)\b/i.test(text);
+}
 
 export const LATE_DELAY_MINUTES = 10;
 export const RESCHEDULE_URL = '/?replanifier=1';
@@ -66,7 +75,8 @@ export function computeReminders(
   const firstDay = new Date(fromMs);
   firstDay.setHours(0, 0, 0, 0);
   // Une alerte peut précéder la tâche (jusqu'à 1 h) : on inclut le lendemain
-  const days = Math.ceil((toMs - firstDay.getTime()) / 86_400_000) + 1;
+  // +1 jour : une alerte peut précéder la tâche ; +2 jours : rappel train 48 h avant
+  const days = Math.ceil((toMs - firstDay.getTime()) / 86_400_000) + (options?.trainConfirmReminderEnabled ? 3 : 1);
   const inRange = (t: number) => t >= fromMs && t <= toMs;
 
   for (let i = 0; i <= days; i++) {
@@ -88,7 +98,22 @@ export function computeReminders(
         });
       }
 
-      if (options?.overdueRemindersEnabled) {
+      // Train : « Confirme ton TGV Max » 48 h avant le départ, à la minute près
+      if (options?.trainConfirmReminderEnabled && !task.trainConfirmed && isTrainEvent(task)) {
+        const fireAt = start - TRAIN_CONFIRM_HOURS * 3_600_000;
+        if (inRange(fireAt)) {
+          const when = new Date(start).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+          reminders.push({
+            id: `${id}|${date}|train`, kind: 'train', taskId: id, date, fireAt,
+            title: 'Confirme ton TGV Max',
+            body: `${task.title} · ${when} à ${task.startTime}. La confirmation est ouverte.`,
+            url: '/',
+            subject: task.title,
+          });
+        }
+      }
+
+      if (options?.overdueRemindersEnabled && task.source !== 'calendar_ics') {
         const fireAt = start + (task.durationMinutes + LATE_DELAY_MINUTES) * 60_000;
         if (inRange(fireAt)) {
           reminders.push({
@@ -152,7 +177,7 @@ export function isOverdue(
   now: Date,
   settings: Pick<AppSettings, 'includeRecurringInReschedule' | 'includeAllDayInReschedule'>
 ): boolean {
-  if (task.completed || !task.date) return false;
+  if (task.completed || !task.date || task.source === 'calendar_ics') return false;
   if (!settings.includeRecurringInReschedule && task.recurrence !== 'none') return false;
   if (!settings.includeAllDayInReschedule && task.isAllDay) return false;
   const today = toLocalDateStr(now);

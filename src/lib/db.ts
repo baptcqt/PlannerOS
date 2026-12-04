@@ -50,6 +50,8 @@ class RoutineDB extends Dexie {
   tasks!: Table<TaskItem>;
   settings!: Table<AppSettings & { id: number }>;
   deletions!: Table<TaskDeletion>;
+  /** Séances importées de Hevy */
+  workouts!: Table<import('@/sport/hevy').StoredWorkout, string>;
 
   constructor() {
     super('RoutineDB');
@@ -61,6 +63,13 @@ class RoutineDB extends Dexie {
       tasks: 'id, date, startTime, recurrence, completed, source',
       settings: 'id',
       deletions: 'id',
+    });
+
+    this.version(3).stores({
+      tasks: 'id, date, startTime, recurrence, completed, source',
+      settings: 'id',
+      deletions: 'id',
+      workouts: 'id, start_time',
     });
 
     // Horodatage de chaque modification (synchro entre appareils : la plus

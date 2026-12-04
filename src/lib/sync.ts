@@ -97,7 +97,7 @@ async function runSync(code: string): Promise<SyncResult> {
   const [localTasks, deletions] = await Promise.all([db.tasks.toArray(), db.deletions.toArray()]);
   const changes = [
     ...localTasks
-      .filter(t => versionOf(t) > state.lastMark)
+      .filter(t => t.source !== 'calendar_ics' && versionOf(t) > state.lastMark)
       .map(t => ({ id: t.id, updatedAt: versionOf(t), task: t })),
     ...deletions
       .filter(d => d.deletedAt > state.lastMark)
@@ -126,6 +126,8 @@ async function runSync(code: string): Promise<SyncResult> {
 
   await db.transaction('rw', db.tasks, db.deletions, async () => {
     for (const record of records) {
+      // Les calendriers importés ne passent pas par la synchro (chaque appareil les lit)
+      if (record.task?.source === 'calendar_ics' || record.id.startsWith('ics')) continue;
       const local = localById.get(record.id);
       const localVersion = local ? versionOf(local) : (deletedAt.get(record.id) ?? -1);
       if (record.updatedAt <= localVersion) continue;

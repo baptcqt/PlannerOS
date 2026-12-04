@@ -4,16 +4,20 @@ import { useState, useEffect } from 'react';
 import { addDays, parseISO } from 'date-fns';
 import {
   X, Trash2, Copy, Inbox, Clock, Calendar, Zap,
-  Edit3, ChevronRight, CheckSquare, Square, Play, Minus, Plus, ArrowRight, Sparkles
+  Edit3, ChevronRight, CheckSquare, Square, Play, Minus, Plus, ArrowRight, Sparkles, Trophy, ExternalLink
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import type { TaskItem, SubTask } from '@/types';
 import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
-import { formatDuration, timeToMinutes, minutesToTime, toLocalDateStr, recurrenceLabel } from '@/lib/dateUtils';
+import { formatDuration, timeToMinutes, minutesToTime, toLocalDateStr, recurrenceLabel, isSubtaskDone } from '@/lib/dateUtils';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
+import { ImportedEventPanel } from './ImportedEventPanel';
 import { breakdownTask } from '@/lib/breakdown';
 import { generateId } from '@/lib/dateUtils';
+import { isSportTask } from '@/sport/hevy';
+import { useSportStore } from '@/sport/useSportStore';
+import { openHevy } from '@/components/sport/sportActions';
 
 interface TaskDetailSheetProps {
   task: TaskItem | null;
@@ -80,6 +84,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
   const liveTask = tasks.find(t => t.id === baseId) ?? task;
 
   const isRecurring = liveTask.recurrence !== 'none';
+  const isICS = liveTask.source === 'calendar_ics';
   // Date de l'occurrence affichée (l'id d'une occurrence est « série__date »)
   const occurrenceDate = task.id.includes('__') ? task.id.split('__')[1] : date;
 
@@ -189,7 +194,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
     setSplitting(true);
     vibrateMedium();
     // Les étapes déjà cochées sont gardées ; les autres sont remplacées
-    const done = liveTask.subtasks.filter(st => st.completed);
+    const done = liveTask.subtasks.filter(st => isSubtaskDone(liveTask, st.id, occurrenceDate));
     const { steps, source } = await breakdownTask(
       {
         title: liveTask.title,
@@ -205,7 +210,15 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
     const fresh = steps
       .filter(title => !doneTitles.has(title.toLowerCase()))
       .map(title => ({ id: generateId(), title, completed: false }));
-    await updateTask(liveTask.id, { subtasks: [...done, ...fresh] });
+    if (liveTask.recurrence !== 'none') {
+      // Garde les coches de cette occurrence ; les étapes partagées restent décochées
+      await updateTask(liveTask.id, {
+        subtasks: [...done.map(st => ({ ...st, completed: false })), ...fresh],
+        subtaskDates: { ...(liveTask.subtaskDates ?? {}), [occurrenceDate]: done.map(st => st.id) },
+      });
+    } else {
+      await updateTask(liveTask.id, { subtasks: [...done, ...fresh] });
+    }
     setSplitNote(source === 'ai'
       ? `${fresh.length} étapes proposées par l'IA${settings.aiProfile.trim() ? ' selon ton profil' : ''}.` +
         (settings.aiProfile.trim() ? '' : " Décris ton niveau et tes objectifs dans l'onglet IA › Mon profil pour des étapes sur mesure.")
@@ -214,6 +227,13 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
   };
 
   const handleSubtaskToggle = async (subtask: SubTask) => {
+    if (liveTask.recurrence !== 'none') {
+      // Tâche récurrente : la coche ne vaut que pour cette occurrence
+      const current = liveTask.subtasks.filter(s => isSubtaskDone(liveTask, s.id, occurrenceDate)).map(s => s.id);
+      const next = current.includes(subtask.id) ? current.filter(id => id !== subtask.id) : [...current, subtask.id];
+      await updateTask(liveTask.id, { subtaskDates: { ...(liveTask.subtaskDates ?? {}), [occurrenceDate]: next } });
+      return;
+    }
     const updatedSubtasks = liveTask.subtasks.map(s =>
       s.id === subtask.id ? { ...s, completed: !s.completed } : s
     );
@@ -281,6 +301,9 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
             </div>
 
             <div className="overflow-y-auto scroll-touch px-5 pb-8" style={{ maxHeight: 'calc(88vh - 90px)' }}>
+              {isICS ? (
+                <ImportedEventPanel task={liveTask} date={date} onClose={onClose} />
+              ) : (<>
               {/* Choix de portée pour une tâche récurrente */}
               {pending && (
                 <div
@@ -321,6 +344,30 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                   </button>
                 </div>
               )}
+
+              {/* Séance de sport : performances (passée) ou Hevy (à venir) */}
+              {isSportTask(liveTask) && (() => {
+                const done = isRecurring ? (liveTask.completedDates ?? []).includes(occurrenceDate) : liveTask.completed;
+                const past = done || occurrenceDate < toLocalDateStr();
+                return (
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.97 }}
+                    onClick={() => {
+                      if (past) {
+                        useSportStore.getState().setFocusDate(liveTask.sportFor ?? occurrenceDate);
+                        onClose();
+                        useAppStore.getState().setActiveTab('sport');
+                      } else openHevy();
+                    }}
+                    className="mt-4 flex w-full items-center justify-center gap-2.5 rounded-2xl px-4 py-3.5 min-h-[48px] text-[15px] font-semibold text-white"
+                    style={{ backgroundColor: liveTask.color }}
+                  >
+                    {past ? <Trophy size={18} /> : <ExternalLink size={18} />}
+                    {past ? 'Voir performances' : 'Ouvrir Hevy'}
+                  </motion.button>
+                );
+              })()}
 
               {/* Bouton Focus */}
               <motion.button
@@ -420,7 +467,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                         className="flex w-full items-center gap-3 rounded-xl p-3 min-h-[44px]"
                         style={{ backgroundColor: 'var(--bg-secondary)' }}
                       >
-                        {subtask.completed ? (
+                        {isSubtaskDone(liveTask, subtask.id, occurrenceDate) ? (
                           <CheckSquare size={18} style={{ color: liveTask.color }} />
                         ) : (
                           <Square size={18} style={{ color: 'var(--text-secondary)' }} />
@@ -428,8 +475,8 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                         <span
                           className="text-sm text-left flex-1"
                           style={{
-                            color: subtask.completed ? 'var(--text-secondary)' : 'var(--text-primary)',
-                            textDecoration: subtask.completed ? 'line-through' : 'none',
+                            color: isSubtaskDone(liveTask, subtask.id, occurrenceDate) ? 'var(--text-secondary)' : 'var(--text-primary)',
+                            textDecoration: isSubtaskDone(liveTask, subtask.id, occurrenceDate) ? 'line-through' : 'none',
                           }}
                         >
                           {subtask.title}
@@ -518,6 +565,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                   </span>
                 </motion.button>
               </div>
+              </>)}
             </div>
           </motion.div>
         </>
