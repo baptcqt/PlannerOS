@@ -55,7 +55,7 @@ export const POST = handle(async (req) => {
         return json({ plan: await getPlan(space) });
       case 'plan-save': {
         const plan = data.plan;
-        if (!plan || typeof plan !== 'object' || JSON.stringify(plan).length > 50_000) return json({ error: 'Planning invalide' }, 400);
+        if (!plan || typeof plan !== 'object' || JSON.stringify(plan).length > 300_000) return json({ error: 'Planning invalide' }, 400);
         return json({ plan: await savePlan(space, plan as Record<string, unknown>) });
       }
       default:

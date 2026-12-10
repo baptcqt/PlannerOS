@@ -92,3 +92,6 @@ select {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Agenda : l'heure fixe qui est exactement l'heure actuelle passe dans la couleur d'accent */
+[data-tl-now='1'] { color: var(--tl-accent) !important; opacity: 1 !important; font-weight: 700; }

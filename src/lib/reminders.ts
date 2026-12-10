@@ -4,6 +4,7 @@
 // - tâche en retard : pas cochée 10 min après sa fin
 // - plan du matin : résumé de la journée
 // - rappel du soir : faire le point et replanifier ce qui n'a pas été fait
+import { isSportTask } from '@/sport/hevy';
 import { addDays } from 'date-fns';
 import type { AppSettings, TaskItem } from '@/types';
 import { getTasksForDate, toLocalDateStr, timeToMinutes, minutesToTime } from './dateUtils';
@@ -172,6 +173,12 @@ export function computeReminders(
  * Tâches à replanifier : jours passés, ou aujourd'hui quand l'heure de fin est
  * dépassée. Partagé par la bannière de l'agenda et l'écran Replanifier.
  */
+/** Séance de sport manquée déjà replanifiée un autre jour (une tâche « rattrape » ce jour-là) */
+export function replannedElsewhere(task: TaskItem, tasks: TaskItem[]): boolean {
+  if (!task.date || !isSportTask(task)) return false;
+  return tasks.some(o => o.id !== task.id && o.sportFor === task.date && !!o.date && o.date !== task.date);
+}
+
 export function isOverdue(
   task: TaskItem,
   now: Date,

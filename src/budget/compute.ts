@@ -162,7 +162,9 @@ export function computeMonth(plan: MonthPlan, movements: Movement[], today: stri
 
   const byCategory: MonthResult['byCategory'] = {};
   for (const [id, b] of Object.entries(plan.budgets)) byCategory[id] = { spent: 0, budget: b || 0, strict: plan.strict.includes(id) };
-  for (const m of all.filter(isVariable)) {
+  // Montant d'une catégorie = toutes ses dépenses du mois (fixes et « hors budget du jour » comprises),
+  // sauf les avances (argent qui sera remboursé) ; même ensemble que le détail par sous-catégorie
+  for (const m of counted.filter(x => x.type === 'expense' && !x.advance)) {
     if (!m.categoryId) continue;
     byCategory[m.categoryId] ??= { spent: 0, budget: 0, strict: plan.strict.includes(m.categoryId) };
     byCategory[m.categoryId].spent += m.amount;

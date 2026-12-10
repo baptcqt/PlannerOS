@@ -3,6 +3,7 @@ import type { ComponentType, CSSProperties } from 'react';
 import { motion } from 'framer-motion';
 import { Inbox, Settings, ListTodo, Plus, Dumbbell, Wallet } from 'lucide-react';
 import { useBudgetStore } from '@/budget/useBudgetStore';
+import { useSportStore } from '@/sport/useSportStore';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import type { TabId } from '@/types';
@@ -46,6 +47,8 @@ export function BottomNav() {
     vibrateMedium();
     if (activeTab === 'budget') {
       useBudgetStore.getState().openEditor({ type: 'expense' });
+    } else if (activeTab === 'sport') {
+      useSportStore.getState().openActivityForm(null);
     } else if (activeTab === 'inbox') {
       openCreateModal({ date: null, startTime: null });
     } else {

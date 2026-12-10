@@ -12,6 +12,7 @@ import {
 import { BottomSheet } from './BottomSheet';
 import { ActivityLine } from './ActivityLine';
 import { TouchChart, type ChartPoint } from './TouchChart';
+import { SleepScheduleChart, type SchedulePoint } from './SleepScheduleChart';
 
 const RANGE: Record<Span, string> = { day: '14 derniers jours', week: '12 dernières semaines', month: '12 derniers mois' };
 const PER: Record<Span, string> = { day: 'par jour', week: 'par semaine', month: 'par mois' };
@@ -147,7 +148,7 @@ export const PHASES = [
 
 const SLEEP_METRICS: { id: SleepMetric | 'deep' | 'rem'; label: string }[] = [
   { id: 'duration', label: 'Durée' }, { id: 'score', label: 'Score' }, { id: 'deep', label: 'Profond' },
-  { id: 'rem', label: 'Paradoxal' }, { id: 'bedtime', label: 'Coucher' },
+  { id: 'rem', label: 'Paradoxal' }, { id: 'bedtime', label: 'Horaires' },
 ];
 type SM = typeof SLEEP_METRICS[number]['id'];
 
@@ -300,7 +301,7 @@ function SleepDetail({ ctx, metric: initial }: { ctx: GlanceCtx; metric: SleepMe
     if (metric === 'score') return h.sleepScore;
     if (metric === 'deep') return h.deepSec;
     if (metric === 'rem') return h.remSec;
-    return h.sleepStart ? bedMinutes(h.sleepStart) + 1 : undefined; // +1 : 18:00 pile compte quand même
+    return h.sleepStart && h.sleepEnd ? bedMinutes(h.sleepStart) + 1 : undefined; // +1 : 18:00 pile compte quand même
   };
   const avgDays = (days: HealthDay[]) => {
     const v = days.map(get).filter((x): x is number => typeof x === 'number' && x > 0);
@@ -320,7 +321,20 @@ function SleepDetail({ ctx, metric: initial }: { ctx: GlanceCtx; metric: SleepMe
   const select = (i: number) => { setPicked(i); if (span === 'day') setNight(buckets[i].from); };
   const vals = values.filter((v): v is number => v !== null);
   const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
-  const base = metric === 'bedtime' && vals.length ? Math.max(0, Math.floor((Math.min(...vals) - 61) / 60) * 60) : undefined;
+
+  // Horaires (comme la « régularité du sommeil » de Garmin) : coucher et lever moyens par nuit / semaine / mois
+  const avgOfDays = (days: HealthDay[], f: (h: HealthDay) => number | undefined) => {
+    const v = days.map(f).filter((x): x is number => typeof x === 'number');
+    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+  };
+  const schedule: SchedulePoint[] = buckets.map(b => {
+    const days = b.from > ctx.today ? [] : healthDays(ctx, b).filter(h => h.sleepStart && h.sleepEnd);
+    return { key: b.key, axis: b.axis, title: b.title,
+      bed: avgOfDays(days, h => bedMinutes(h.sleepStart!)), wake: avgOfDays(days, h => bedMinutes(h.sleepEnd!)) };
+  });
+  const withTimes = buckets.flatMap(b => (b.from > ctx.today ? [] : healthDays(ctx, b))).filter(h => h.sleepStart && h.sleepEnd);
+  const avgBed = avgOfDays(withTimes, h => bedMinutes(h.sleepStart!));
+  const avgWake = avgOfDays(withTimes, h => bedMinutes(h.sleepEnd!));
 
   // Moyennes des phases sur la période affichée
   const periodDays = buckets.flatMap((b: Bucket) => healthDays(ctx, b)).filter(h => h.deepSec);
@@ -341,6 +355,27 @@ function SleepDetail({ ctx, metric: initial }: { ctx: GlanceCtx; metric: SleepMe
           ))}
         </div>
         <div className="mt-3 rounded-3xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+          {metric === 'bedtime' ? (
+            <>
+              <p className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                {span === 'day' ? 'Par nuit' : `Moyenne par nuit, ${span === 'week' ? 'par semaine' : 'par mois'}`} · {RANGE[span]}
+              </p>
+              <div className="mt-1 grid grid-cols-2 gap-3">
+                <div>
+                  <p className="text-[26px] font-bold leading-tight tabular-nums" style={{ color: 'var(--text-primary)' }}>{avgBed !== null ? fmtBed(avgBed) : '—'}</p>
+                  <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>Coucher moyen</p>
+                </div>
+                <div>
+                  <p className="text-[26px] font-bold leading-tight tabular-nums" style={{ color: 'var(--text-primary)' }}>{avgWake !== null ? fmtBed(avgWake) : '—'}</p>
+                  <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>Lever moyen</p>
+                </div>
+              </div>
+              <div className="mt-4">
+                <SleepScheduleChart data={schedule} color={PURPLE} selected={selected} onSelect={select} avgBed={avgBed} avgWake={avgWake} />
+              </div>
+            </>
+          ) : (
+          <>
           <p className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
             {span === 'day' ? 'Par nuit' : `Moyenne par nuit, ${span === 'week' ? 'par semaine' : 'par mois'}`} · {RANGE[span]}
           </p>
@@ -349,8 +384,10 @@ function SleepDetail({ ctx, metric: initial }: { ctx: GlanceCtx; metric: SleepMe
           </p>
           <div className="mt-3">
             <TouchChart data={data} color={PURPLE} fmt={fmt} selected={selected} onSelect={select} avg={vals.length > 1 ? avg : null}
-              time={metric !== 'score' && metric !== 'bedtime'} base={base} tickFmt={metric === 'bedtime' ? (v => fmtBed(v - 1)) : undefined} />
+              time={metric !== 'score'} />
           </div>
+          </>
+          )}
           {span === 'day' && metric === 'duration' && data.some(d => d.stack) && (
             <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1">
               {PHASES.filter(p => p.id !== 'awake').map(p => (

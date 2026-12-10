@@ -1,18 +1,22 @@
 // Fiche détaillée d'une tâche (bottom sheet avec ajustement rapide -15/+15m, Focus, sous-tâches)
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useDragControls } from 'framer-motion';
 import { useState, useEffect } from 'react';
 import { addDays, parseISO } from 'date-fns';
 import {
   X, Trash2, Copy, Inbox, Clock, Calendar, Zap,
-  Edit3, ChevronRight, CheckSquare, Square, Play, Minus, Plus, ArrowRight, Sparkles, Trophy, ExternalLink
+  Edit3, ChevronRight, CheckSquare, Square, Play, Minus, Plus, ArrowRight, Sparkles, Trophy, ExternalLink, BookmarkPlus, Hourglass
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import type { TaskItem, SubTask } from '@/types';
 import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
+import { templateFromTask } from '@/lib/templates';
+import { useOverflow } from '@/lib/overflow';
+import { playCompletionSound } from '@/lib/audio';
 import { formatDuration, timeToMinutes, minutesToTime, toLocalDateStr, recurrenceLabel, isSubtaskDone } from '@/lib/dateUtils';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { ImportedEventPanel } from './ImportedEventPanel';
+import { SHEET_LARGE } from '@/components/sport/BottomSheet';
 import { breakdownTask } from '@/lib/breakdown';
 import { generateId } from '@/lib/dateUtils';
 import { isSportTask } from '@/sport/hevy';
@@ -48,7 +52,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
   const {
     tasks, deleteTask, duplicateTask, moveTaskToInbox,
     openEditModal, startFocus, updateTask, rescheduleTask, settings,
-    excludeOccurrence, detachOccurrence,
+    excludeOccurrence, detachOccurrence, toggleTaskComplete, updateSettings,
   } = useAppStore(
     useShallow(state => ({
       tasks: state.tasks,
@@ -62,9 +66,14 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
       settings: state.settings,
       excludeOccurrence: state.excludeOccurrence,
       detachOccurrence: state.detachOccurrence,
+      toggleTaskComplete: state.toggleTaskComplete,
+      updateSettings: state.updateSettings,
     }))
   );
-  const { vibrateMedium, vibrateError } = useHaptics();
+  const { vibrateMedium, vibrateError, vibrateSuccess } = useHaptics();
+  const [editingSub, setEditingSub] = useState<string | null>(null);
+  const openOverflow = useOverflow(s => s.open);
+  const dragControls = useDragControls();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [splitting, setSplitting] = useState(false);
@@ -85,6 +94,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
 
   const isRecurring = liveTask.recurrence !== 'none';
   const isICS = liveTask.source === 'calendar_ics';
+  const tplOf = (settings.templates ?? []).find(t => t.id === liveTask.templateId);
   // Date de l'occurrence affichée (l'id d'une occurrence est « série__date »)
   const occurrenceDate = task.id.includes('__') ? task.id.split('__')[1] : date;
 
@@ -227,17 +237,35 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
   };
 
   const handleSubtaskToggle = async (subtask: SubTask) => {
-    if (liveTask.recurrence !== 'none') {
+    const recurring = liveTask.recurrence !== 'none';
+    const wasDone = isSubtaskDone(liveTask, subtask.id, occurrenceDate);
+    const doneIds = liveTask.subtasks.filter(s => isSubtaskDone(liveTask, s.id, occurrenceDate)).map(s => s.id);
+    const nextIds = wasDone ? doneIds.filter(id => id !== subtask.id) : [...doneIds, subtask.id];
+    if (recurring) {
       // Tâche récurrente : la coche ne vaut que pour cette occurrence
-      const current = liveTask.subtasks.filter(s => isSubtaskDone(liveTask, s.id, occurrenceDate)).map(s => s.id);
-      const next = current.includes(subtask.id) ? current.filter(id => id !== subtask.id) : [...current, subtask.id];
-      await updateTask(liveTask.id, { subtaskDates: { ...(liveTask.subtaskDates ?? {}), [occurrenceDate]: next } });
-      return;
+      await updateTask(liveTask.id, { subtaskDates: { ...(liveTask.subtaskDates ?? {}), [occurrenceDate]: nextIds } });
+    } else {
+      await updateTask(liveTask.id, { subtasks: liveTask.subtasks.map(s => s.id === subtask.id ? { ...s, completed: !s.completed } : s) });
     }
-    const updatedSubtasks = liveTask.subtasks.map(s =>
-      s.id === subtask.id ? { ...s, completed: !s.completed } : s
-    );
-    await updateTask(liveTask.id, { subtasks: updatedSubtasks });
+    // La tâche suit ses sous-tâches : toutes cochées → cochée ; une décochée → décochée
+    const taskDone = recurring ? (liveTask.completedDates ?? []).includes(occurrenceDate) : liveTask.completed;
+    const allDone = nextIds.length === liveTask.subtasks.length;
+    if (allDone !== taskDone) {
+      if (allDone) {
+        vibrateSuccess();
+        if (settings.soundEnabled) playCompletionSound(settings.soundPreset);
+      }
+      await toggleTaskComplete(liveTask.id, occurrenceDate);
+    }
+  };
+
+  const renameSubtask = async (id: string, title: string) => {
+    setEditingSub(null);
+    const t = title.trim();
+    const cur = liveTask.subtasks.find(s => s.id === id);
+    if (!cur || t === cur.title) return;
+    // Texte vidé : la sous-tâche est supprimée
+    await updateTask(liveTask.id, { subtasks: t ? liveTask.subtasks.map(s => s.id === id ? { ...s, title: t } : s) : liveTask.subtasks.filter(s => s.id !== id) });
   };
 
   return (
@@ -257,14 +285,26 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
             transition={{ type: 'spring', stiffness: 400, damping: 35 }}
-            className="fixed bottom-0 left-0 right-0 z-50 overflow-hidden rounded-t-3xl pb-safe mx-auto max-w-md"
-            style={{ backgroundColor: 'var(--bg-card)', maxHeight: '88vh' }}
+            // Glisser l'en-tête vers le bas pour fermer (comme les autres feuilles)
+            drag="y"
+            dragListener={false}
+            dragControls={dragControls}
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0, bottom: 0.7 }}
+            onDragEnd={(_, info) => { if (info.offset.y > 110 || info.velocity.y > 600) onClose(); }}
+            className="fixed bottom-0 left-0 right-0 z-50 flex flex-col overflow-hidden rounded-t-3xl pb-safe mx-auto max-w-md"
+            style={{ backgroundColor: 'var(--bg-card)', height: SHEET_LARGE }}
           >
-            {/* En-tête coloré */}
+            {/* En-tête coloré : on le tire vers le bas pour fermer */}
             <div
-              className="flex items-center gap-4 px-5 py-4"
-              style={{ backgroundColor: `${liveTask.color}25` }}
+              className="flex-shrink-0"
+              style={{ backgroundColor: `${liveTask.color}25`, touchAction: 'none' }}
+              onPointerDown={e => dragControls.start(e)}
             >
+            <div className="flex justify-center pt-2">
+              <div className="h-1 w-10 rounded-full opacity-30" style={{ backgroundColor: 'var(--text-secondary)' }} />
+            </div>
+            <div className="flex items-center gap-4 px-5 pb-4 pt-2">
               <div
                 className="flex h-14 w-14 items-center justify-center rounded-2xl flex-shrink-0"
                 style={{ backgroundColor: `${liveTask.color}30` }}
@@ -273,7 +313,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
               </div>
 
               <div className="flex-1 overflow-hidden">
-                <h2 className="text-xl font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+                <h2 className="text-xl font-bold leading-tight break-words" style={{ color: 'var(--text-primary)' }}>
                   {liveTask.title}
                 </h2>
                 <div className="flex items-center gap-2 mt-0.5">
@@ -292,6 +332,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                 type="button"
                 whileTap={{ scale: 0.88 }}
                 onClick={onClose}
+                onPointerDown={e => e.stopPropagation()}
                 className="flex h-11 w-11 items-center justify-center rounded-full"
                 style={{ backgroundColor: 'var(--bg-secondary)' }}
                 aria-label="Fermer"
@@ -299,8 +340,9 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                 <X size={18} style={{ color: 'var(--text-secondary)' }} />
               </motion.button>
             </div>
+            </div>
 
-            <div className="overflow-y-auto scroll-touch px-5 pb-8" style={{ maxHeight: 'calc(88vh - 90px)' }}>
+            <div className="min-h-0 flex-1 overflow-y-auto scroll-touch px-5 pb-8">
               {isICS ? (
                 <ImportedEventPanel task={liveTask} date={date} onClose={onClose} />
               ) : (<>
@@ -415,6 +457,18 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                   </motion.button>
                 </div>
               )}
+              {/* Ça déborde : rallonger la tâche et décaler ce qui suit (aperçu avant d'appliquer) */}
+              {liveTask.startTime && !liveTask.isAllDay && !isICS && (
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => { onClose(); openOverflow(liveTask, occurrenceDate); }}
+                  className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-semibold min-h-[44px]"
+                  style={{ backgroundColor: `${liveTask.color}22`, color: 'var(--text-primary)' }}
+                >
+                  <Hourglass size={14} style={{ color: liveTask.color }} /> Ça déborde : rallonger et décaler la suite
+                </motion.button>
+              )}
 
               {/* Infos */}
               <div className="mt-4 space-y-2">
@@ -458,31 +512,35 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                     Sous-tâches
                   </h3>
                   <div className="space-y-2">
-                    {liveTask.subtasks.map(subtask => (
-                      <motion.button
-                        key={subtask.id}
-                        type="button"
-                        whileTap={{ scale: 0.98 }}
-                        onClick={() => handleSubtaskToggle(subtask)}
-                        className="flex w-full items-center gap-3 rounded-xl p-3 min-h-[44px]"
-                        style={{ backgroundColor: 'var(--bg-secondary)' }}
-                      >
-                        {isSubtaskDone(liveTask, subtask.id, occurrenceDate) ? (
-                          <CheckSquare size={18} style={{ color: liveTask.color }} />
-                        ) : (
-                          <Square size={18} style={{ color: 'var(--text-secondary)' }} />
-                        )}
-                        <span
-                          className="text-sm text-left flex-1"
-                          style={{
-                            color: isSubtaskDone(liveTask, subtask.id, occurrenceDate) ? 'var(--text-secondary)' : 'var(--text-primary)',
-                            textDecoration: isSubtaskDone(liveTask, subtask.id, occurrenceDate) ? 'line-through' : 'none',
-                          }}
-                        >
-                          {subtask.title}
-                        </span>
-                      </motion.button>
-                    ))}
+                    {liveTask.subtasks.map(subtask => {
+                      const done = isSubtaskDone(liveTask, subtask.id, occurrenceDate);
+                      return (
+                        <div key={subtask.id} className="flex w-full items-center gap-1 rounded-xl pr-3 min-h-[44px]" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                          {/* La case coche, le texte se modifie */}
+                          <motion.button type="button" whileTap={{ scale: 0.9 }} onClick={() => void handleSubtaskToggle(subtask)}
+                            className="flex h-11 w-11 flex-shrink-0 items-center justify-center" aria-label={done ? 'Décocher' : 'Cocher'}>
+                            {done ? <CheckSquare size={18} style={{ color: liveTask.color }} /> : <Square size={18} style={{ color: 'var(--text-secondary)' }} />}
+                          </motion.button>
+                          {editingSub === subtask.id ? (
+                            <input
+                              autoFocus
+                              defaultValue={subtask.title}
+                              onBlur={e => void renameSubtask(subtask.id, e.target.value)}
+                              onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setEditingSub(null); }}
+                              className="min-w-0 flex-1 bg-transparent py-2 text-sm outline-none"
+                              style={{ color: 'var(--text-primary)' }}
+                              aria-label="Modifier la sous-tâche"
+                            />
+                          ) : (
+                            <button type="button" onClick={() => setEditingSub(subtask.id)}
+                              className="min-w-0 flex-1 py-2 text-left text-sm"
+                              style={{ color: done ? 'var(--text-secondary)' : 'var(--text-primary)', textDecoration: done ? 'line-through' : 'none' }}>
+                              {subtask.title}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -533,6 +591,26 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                   <Copy size={18} style={{ color: 'var(--text-secondary)' }} />
                   <span className="text-sm flex-1 text-left" style={{ color: 'var(--text-primary)' }}>
                     Dupliquer
+                  </span>
+                </motion.button>
+
+                {/* Modèle : la tâche devient prête à replanifier en un toucher */}
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.98 }}
+                  disabled={!!tplOf}
+                  onClick={() => {
+                    const tpl = templateFromTask(liveTask);
+                    void updateSettings({ templates: [...(settings.templates ?? []), tpl] });
+                    void updateTask(liveTask.id, { templateId: tpl.id });
+                    vibrateMedium();
+                  }}
+                  className="flex w-full items-center gap-3 rounded-xl px-4 py-3 min-h-[46px]"
+                  style={{ backgroundColor: 'var(--bg-secondary)' }}
+                >
+                  <BookmarkPlus size={18} style={{ color: tplOf ? liveTask.color : 'var(--text-secondary)' }} />
+                  <span className="text-sm flex-1 text-left" style={{ color: 'var(--text-primary)' }}>
+                    {tplOf ? `Modèle « ${tplOf.title} »` : 'Enregistrer comme modèle'}
                   </span>
                 </motion.button>
 

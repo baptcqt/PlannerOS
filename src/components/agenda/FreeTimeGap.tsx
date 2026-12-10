@@ -38,22 +38,21 @@ export function FreeTimeGap({ slot, density, current = false }: FreeTimeGapProps
   // Complet et simplifié : une fine ligne cliquable
   {
     return (
-      <div className="flex items-center gap-3 px-3 py-0.5">
-        <div className="w-11 flex-shrink-0 text-right">
-          {/* Heure de début en vue complète (sauf créneau en cours : la barre l'affiche) */}
+      <div className="relative z-[1] flex items-center gap-2 px-2 py-0.5" data-tl-start={slot.startMinutes} data-tl-end={slot.endMinutes} data-tl-kind="free">
+        <div className="w-[38px] flex-shrink-0 text-right">
+          {/* Heure de début en vue complète (sauf créneau en cours : l'heure actuelle l'affiche) */}
           {density === 'complete' && !current && (
-            <span className="text-[11px] tabular-nums opacity-60" style={{ color: 'var(--text-secondary)' }}>
+            <span data-tl-label className="text-[11px] tabular-nums opacity-60" style={{ color: 'var(--text-secondary)' }}>
               {slot.startTime}
             </span>
           )}
         </div>
-        <div className="flex w-11 flex-shrink-0 justify-center">
-          <div className="h-7 border-l-2 border-dashed opacity-30" style={{ borderColor: 'var(--text-secondary)' }} />
-        </div>
+        {/* Place du rail (dessiné une seule fois par la timeline) */}
+        <div className="h-8 w-9 flex-shrink-0" />
         <button
           type="button"
           onClick={handleAddTask}
-          className="flex flex-1 items-center gap-1.5 rounded-lg py-1.5 text-xs"
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg py-1.5 pl-1 text-xs"
           aria-label={`Ajouter une tâche dans ce créneau de ${durationLabel}`}
         >
           <Clock size={12} style={{ color: 'var(--text-secondary)' }} />

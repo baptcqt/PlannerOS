@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Activity, BatteryMedium, BicepsFlexed, CalendarPlus, Dumbbell, ExternalLink, FileText, Flame, Footprints, Gauge, Heart,
-  HeartPulse, Layers, MapPin, Mountain, Repeat, Route, Timer, TrendingUp, Weight, Wind, Zap, type LucideIcon,
+  HeartPulse, Layers, MapPin, Mountain, Pencil, Repeat, Route, Timer, TrendingUp, Weight, Wind, Zap, type LucideIcon,
 } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
@@ -298,6 +298,28 @@ function GarminDetail({ w, accent }: { w: HevyWorkout; accent: string }) {
   );
 }
 
+/** Activité ajoutée à la main : résumé, note, et bouton pour la modifier */
+function ManualDetail({ w, accent, onClose }: { w: HevyWorkout; accent: string; onClose: () => void }) {
+  const openForm = useSportStore(s => s.openActivityForm);
+  const g = w.garmin;
+  const km = (g?.distance ?? 0) / 1000;
+  return (
+    <div className="px-5 pb-10">
+      {w.description && <p className="mt-1 text-[15px] leading-relaxed" style={{ color: 'var(--text-primary)' }}>{w.description}</p>}
+      <Block title="Résumé" Icon={Timer} color={C.summary} cells={[
+        { Icon: Timer, label: 'Durée', value: formatMinutes(workoutStats(w).minutes) },
+        ...cell(km, Route, 'Distance', `${km.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} km`),
+        ...cell(g?.calories, Flame, 'Calories', `${g?.calories ?? 0} kcal`),
+      ]} />
+      <button type="button" onClick={() => { onClose(); openForm(w); }}
+        className="mt-6 flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[15px] font-semibold"
+        style={{ backgroundColor: 'var(--bg-secondary)', color: accent }}>
+        <Pencil size={16} /> Modifier ou supprimer
+      </button>
+    </div>
+  );
+}
+
 /** Indicateur « 2/3 » d'une séance regroupée */
 function PagerDots({ index, total, accent, onPick }: { index: number; total: number; accent: string; onPick: (i: number) => void }) {
   return (
@@ -335,7 +357,7 @@ export function SessionSheet({ session, workout, pager, onClose, onExercise }: {
   const header = w ? (
     <div>
       {pages && <PagerDots index={index} total={pages.length} accent={accent} onPick={go} />}
-      <WorkoutHeader w={w} source={w.garmin ? 'Garmin' : undefined} />
+      <WorkoutHeader w={w} source={w.manual ? 'Ajoutée à la main' : w.garmin ? 'Garmin' : undefined} />
     </div>
   )
     : session ? (
@@ -351,7 +373,7 @@ export function SessionSheet({ session, workout, pager, onClose, onExercise }: {
         </div>
       </div>
     ) : null;
-  const detail = (x: HevyWorkout) => (x.garmin ? <GarminDetail w={x} accent={accent} /> : <WorkoutDetail w={x} accent={accent} onExercise={onExercise} />);
+  const detail = (x: HevyWorkout) => (x.manual ? <ManualDetail w={x} accent={accent} onClose={onClose} /> : x.garmin ? <GarminDetail w={x} accent={accent} /> : <WorkoutDetail w={x} accent={accent} onExercise={onExercise} />);
   return (
     <BottomSheet open={open} onClose={onClose} header={header}>
       {w ? (pages ? (

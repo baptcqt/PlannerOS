@@ -48,13 +48,13 @@ export function SyncSheet({ open, onClose }: { open: boolean; onClose: () => voi
     syncing: s.syncing, pull: s.pull, sources: s.sources, connected: s.connected, garminConnected: s.garminConnected,
     workouts: s.workouts, health: s.health,
   })));
-  const lastHevy = workouts.find(w => !w.garmin);
+  const lastHevy = workouts.find(w => !w.garmin && !w.manual);
   // Dernière donnée venue de la montre : activité (ou renfo rattaché à une séance Hevy)
-  const lastWatch = workouts.find(w => w.garmin || w.watch);
+  const lastWatch = workouts.find(w => !w.manual && (w.garmin || w.watch));
   const lastHealth = Object.keys(health).sort().reverse()[0];
 
   return (
-    <BottomSheet open={open} onClose={onClose} height="80dvh"
+    <BottomSheet open={open} onClose={onClose}
       header={<h2 className="px-5 pb-3 text-[22px] font-bold" style={{ color: 'var(--text-primary)' }}>Synchronisation</h2>}>
       <div className="space-y-2 px-5 pb-10">
         {connected && (

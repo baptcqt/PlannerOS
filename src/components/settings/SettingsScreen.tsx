@@ -723,10 +723,9 @@ export function SettingsScreen() {
                   <span className="text-sm font-semibold block" style={{ color: 'var(--text-primary)' }}>
                     Affichage
                   </span>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 gap-2">
                     {([
                       { id: 'complete', label: 'Complet' },
-                      { id: 'simplified', label: 'Simplifié' },
                       { id: 'minimal', label: 'Minimaliste' },
                     ] as { id: DisplayDensity; label: string }[]).map(opt => (
                       <button
@@ -735,8 +734,8 @@ export function SettingsScreen() {
                         onClick={() => void updateSettings({ displayDensity: opt.id })}
                         className="rounded-xl py-2.5 text-xs font-semibold"
                         style={{
-                          backgroundColor: settings.displayDensity === opt.id ? settings.accentColor : 'var(--bg-secondary)',
-                          color: settings.displayDensity === opt.id ? '#FFFFFF' : 'var(--text-primary)',
+                          backgroundColor: (settings.displayDensity === 'simplified' ? 'complete' : settings.displayDensity) === opt.id ? settings.accentColor : 'var(--bg-secondary)',
+                          color: (settings.displayDensity === 'simplified' ? 'complete' : settings.displayDensity) === opt.id ? '#FFFFFF' : 'var(--text-primary)',
                         }}
                       >
                         {opt.label}

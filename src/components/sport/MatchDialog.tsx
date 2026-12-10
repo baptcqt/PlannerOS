@@ -16,7 +16,7 @@ const day = (d: string) => format(parseISO(d), 'EEEE d MMMM', { locale: fr });
 export function MatchDialog({ question, onAnswer }: { question: MatchQuestion | null; onAnswer: (yes: boolean) => void }) {
   const accent = useAppStore(s => s.settings.accentColor);
   return (
-    <BottomSheet open={!!question} onClose={() => onAnswer(false)} height="60dvh" z={60}>
+    <BottomSheet open={!!question} onClose={() => onAnswer(false)} size="compact" z={60}>
       {question && (
         <div className="px-5 pb-8">
           {question.bonus ? (

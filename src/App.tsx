@@ -1,4 +1,5 @@
 // Racine de l'application Routine (clone complet Structured PWA)
+import { seedSettings, applyRemoteSettings, watchSettings } from '@/lib/settingsSync';
 import { getFeeds, usePrefs } from '@/lib/prefs';
 import type { CalendarFeed } from '@/types';
 import { AIBubble } from '@/components/layout/AIBubble';
@@ -68,7 +69,10 @@ async function syncCalendarPrefs(): Promise<boolean> {
 /** Synchro des abonnements à chaque fois (rapide) ; relecture des calendriers au plus toutes les 30 min,
  *  ou tout de suite si un autre appareil a ajouté / retiré un calendrier */
 async function refreshCalendarFeeds(force = false) {
+  // Réglages (chiffrés) et calendriers passent par la même synchro des préférences
+  await seedSettings().catch(() => undefined);
   const changed = await syncCalendarPrefs().catch(() => false);
+  await applyRemoteSettings().catch(() => undefined);
   if (!force && !changed && Date.now() - lastFeedRefresh < 30 * 60_000) return;
   lastFeedRefresh = Date.now();
   for (const feed of useAppStore.getState().settings.calendarFeeds ?? []) {
@@ -133,6 +137,7 @@ export function App() {
 
       // Calendriers importés : au démarrage, puis au retour sur l'app (au plus toutes les 30 min)
       void refreshCalendarFeeds();
+      watchSettings();
       useAppStore.subscribe((st, prev) => {
         // Code de synchro saisi ou changé : on récupère (ou on envoie) les calendriers tout de suite
         if (st.settings.syncCode !== prev.settings.syncCode) void refreshCalendarFeeds(true);

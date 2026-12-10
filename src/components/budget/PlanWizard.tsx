@@ -124,7 +124,7 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
   const canNext = step === 0 ? startOk : step === 1 ? !missingDay(d.incomes) : step === 2 ? !missingDay(d.fixed) : true;
   const gap = startOk && startHint != null ? startValue - outstandingTotal - startHint : null;
   return (
-    <BottomSheet open={open} onClose={onClose} header={header} fixed scroll={false} z={58}>
+    <BottomSheet open={open} onClose={onClose} header={header} scroll={false} z={58}>
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden scroll-touch px-5 pb-4">
         {step === 0 && (
           <div className="space-y-4">

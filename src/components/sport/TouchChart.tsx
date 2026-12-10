@@ -79,8 +79,14 @@ export function TouchChart({ data, color, fmt, tickFmt, selected, onSelect, avg,
 
   const pick = (clientX: number, target: HTMLElement) => {
     const r = target.getBoundingClientRect();
-    const i = Math.min(n - 1, Math.max(0, Math.floor(((clientX - r.left) / r.width) * n)));
-    if (i !== selected) { vibrateLight(); onSelect(i); }
+    const raw = Math.min(n - 1, Math.max(0, Math.floor(((clientX - r.left) / r.width) * n)));
+    // Jours sans donnée : pas sélectionnables, on prend le jour avec donnée le plus proche
+    let i = -1;
+    for (let d = 0; d < n && i < 0; d++) {
+      if (data[raw - d]?.value != null) i = raw - d;
+      else if (data[raw + d]?.value != null) i = raw + d;
+    }
+    if (i >= 0 && i !== selected) { vibrateLight(); onSelect(i); }
   };
 
   // Étiquettes de l'axe : une sur deux ou trois si les barres sont serrées, sans jamais chevaucher la pastille

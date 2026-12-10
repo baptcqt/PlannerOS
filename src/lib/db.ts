@@ -1,4 +1,6 @@
 // Base de données Dexie.js pour la persistance locale IndexedDB
+import { DEFAULT_CATEGORIES } from './categories';
+import { DEFAULT_TEMPLATES } from './templates';
 import Dexie, { type Table } from 'dexie';
 import type { TaskItem, AppSettings } from '@/types';
 import { toLocalDateStr } from './dateUtils';
@@ -38,6 +40,9 @@ const DEFAULT_SETTINGS: AppSettings = {
   periodLength: 5,
   calendarFeeds: [],
   syncCode: null,
+  categories: DEFAULT_CATEGORIES,
+  agendaFilter: [],
+  templates: DEFAULT_TEMPLATES,
 };
 
 /** Trace d'une tâche supprimée, pour propager la suppression aux autres appareils. */

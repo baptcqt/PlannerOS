@@ -1,8 +1,9 @@
-// Sélecteur d'icônes catégorisé avec recherche
+// Sélecteur d'icônes rangé par thème, avec une recherche en français (accents ignorés)
 import { useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { Search } from 'lucide-react';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
+import { ICON_GROUPS, searchIcons } from '@/lib/iconCatalog';
 
 interface IconPickerProps {
   selectedIcon: string;
@@ -10,54 +11,13 @@ interface IconPickerProps {
   onSelect: (icon: string) => void;
 }
 
-const ICON_CATEGORIES: Record<string, string[]> = {
-  'Quotidien': [
-    'AlarmClock', 'Moon', 'Sun', 'Coffee', 'Utensils', 'UtensilsCrossed',
-    'ShoppingCart', 'ShoppingBag', 'Home', 'Bed', 'Bath',
-  ],
-  'Sport & Santé': [
-    'Footprints', 'Dumbbell', 'Bike', 'Waves', 'Wind', 'Heart',
-    'Stethoscope', 'Pill', 'Activity', 'Flame',
-  ],
-  'Travail': [
-    'Briefcase', 'Laptop', 'Monitor', 'Phone', 'Video', 'Mail',
-    'AtSign', 'FileText', 'Presentation', 'PenLine', 'Code2',
-  ],
-  'Loisirs': [
-    'Music', 'BookOpen', 'Tv', 'Camera', 'Gamepad2', 'Headphones',
-    'Film', 'Trophy', 'Gift', 'Star',
-  ],
-  'Transports': [
-    'Car', 'Plane', 'Train', 'Bus',
-  ],
-  'Nature': [
-    'Flower2', 'PawPrint', 'TreePine', 'Leaf', 'Cloud', 'Sparkles',
-  ],
-  'Divers': [
-    'CheckCircle2', 'Zap', 'Wallet', 'Key', 'Bell', 'Bookmark',
-    'Tag', 'MapPin', 'Clock',
-  ],
-};
-
 export function IconPicker({ selectedIcon, accentColor = '#3B82F6', onSelect }: IconPickerProps) {
   const [search, setSearch] = useState('');
 
-  const allIcons = useMemo(() => Object.values(ICON_CATEGORIES).flat(), []);
-
-  const filteredCategories = useMemo(() => {
-    if (!search) return ICON_CATEGORIES;
-
-    const searchLower = search.toLowerCase();
-    const filtered: Record<string, string[]> = { 'Résultats': [] };
-
-    for (const icon of allIcons) {
-      if (icon.toLowerCase().includes(searchLower)) {
-        filtered['Résultats'].push(icon);
-      }
-    }
-
-    return filtered;
-  }, [search, allIcons]);
+  const filteredCategories = useMemo<Record<string, string[]>>(() => {
+    if (!search.trim()) return Object.fromEntries(ICON_GROUPS.map(g => [g.name, g.icons.map(([n]) => n)]));
+    return { 'Résultats': searchIcons(search) };
+  }, [search]);
 
   return (
     <div className="flex flex-col gap-3">
@@ -70,7 +30,7 @@ export function IconPicker({ selectedIcon, accentColor = '#3B82F6', onSelect }: 
           type="text"
           value={search}
           onChange={e => setSearch(e.target.value)}
-          placeholder="Rechercher une icône…"
+          placeholder="Rechercher : vélo, réunion, courses…"
           className="flex-1 bg-transparent text-base outline-none"
           style={{ color: 'var(--text-primary)' }}
         />
@@ -88,7 +48,7 @@ export function IconPicker({ selectedIcon, accentColor = '#3B82F6', onSelect }: 
                   const selected = selectedIcon === icon;
                   return (
                     <motion.button
-                      key={icon}
+                      key={`${category}-${icon}`}
                       type="button"
                       whileTap={{ scale: 0.85 }}
                       onClick={() => onSelect(icon)}
@@ -111,6 +71,9 @@ export function IconPicker({ selectedIcon, accentColor = '#3B82F6', onSelect }: 
             </div>
           )
         ))}
+        {search.trim() && !filteredCategories['Résultats']?.length && (
+          <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>Aucune icône pour « {search.trim()} ».</p>
+        )}
       </div>
     </div>
   );

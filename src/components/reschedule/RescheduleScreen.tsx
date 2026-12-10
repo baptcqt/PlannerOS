@@ -12,7 +12,7 @@ import { computeFreeSlots, getTasksForDate, toLocalDateStr } from '@/lib/dateUti
 import { addDays } from 'date-fns';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import type { TaskItem } from '@/types';
-import { isOverdue } from '@/lib/reminders';
+import { isOverdue, replannedElsewhere } from '@/lib/reminders';
 
 /**
  * Cherche le prochain créneau libre assez long, à partir de maintenant
@@ -234,7 +234,7 @@ export function RescheduleScreen({ onClose }: { onClose: () => void }) {
   const { vibrateMedium } = useHaptics();
 
   const overdueTasks = useMemo(
-    () => tasks.filter(task => isOverdue(task, new Date(), settings)),
+    () => tasks.filter(task => isOverdue(task, new Date(), settings) && !replannedElsewhere(task, tasks)),
     [tasks, settings]
   );
 

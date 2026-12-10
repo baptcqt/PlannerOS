@@ -98,7 +98,7 @@ export function NotificationsSheet({ open, onClose, suggestions, defaultTitle, o
   );
   const list = tab === 'suggestions' ? suggestions : messages;
   return (
-    <BottomSheet open={open} onClose={onClose} header={header} height="85dvh">
+    <BottomSheet open={open} onClose={onClose} header={header}>
       <div className="space-y-2 px-5 pb-10">
         {list.length > 0 && (
           <div className="flex justify-end">

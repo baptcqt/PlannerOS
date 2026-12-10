@@ -11,7 +11,7 @@ import { useSportStore } from '@/sport/useSportStore';
 import { generateId, toLocalDateStr } from '@/lib/dateUtils';
 import { formatMinutes, workoutDate, workoutStats, type HevyWorkout } from '@/sport/hevy';
 import {
-  dayStates, flame, inferType, weekPieces, isPlannedDate, mondayOf, pendingMatches, taskForPlanned, weekDates, weekSessions, type Session,
+  assignWorkouts, dayStates, flame, inferType, weekPieces, isPlannedDate, mondayOf, pendingMatches, taskForPlanned, weekDates, weekSessions, type Session,
   type WorkoutGroup,
   planStart, streakBefore, weekLit,
 } from '@/sport/plan';
@@ -35,6 +35,7 @@ import { SyncSheet } from './SyncSheet';
 import { SwipeToGroupRow } from './SwipeToGroupRow';
 import { BottomSheet } from './BottomSheet';
 import { planSession } from './sportActions';
+import { ActivitySheet } from './ActivitySheet';
 import { FlameCalendar } from './FlameCalendar';
 
 const GREEN = '#30D158';
@@ -172,7 +173,7 @@ export function SportScreen() {
     workouts, templates, health, syncing, pull, connected, plan, updatePlan, focusDate, setFocusDate, messages, markRead, clearMessages,
   } = useSportStore(useShallow(s => ({
     workouts: s.workouts, templates: s.templates, health: s.health, syncing: s.syncing, pull: s.pull,
-    connected: s.connected || s.garminConnected, plan: s.plan, updatePlan: s.updatePlan, focusDate: s.focusDate,
+    connected: s.connected || s.garminConnected || (s.plan.manual?.length ?? 0) > 0, plan: s.plan, updatePlan: s.updatePlan, focusDate: s.focusDate,
     setFocusDate: s.setFocusDate, messages: s.messages, markRead: s.markRead, clearMessages: s.clearMessages,
   })));
   const { vibrateLight, vibrateMedium } = useHaptics();
@@ -207,6 +208,11 @@ export function SportScreen() {
   const dates = weekDates(weekStart);
   const dKey = dates.join();
   const states = useMemo(() => dayStates(plan, units, dates, today), [plan, units, dKey, today]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Jours de séance faite qui ne couvre aucune séance prévue (ni ce jour-là, ni en rattrapage) : rond pâle
+  const extraDays = useMemo(() => {
+    const covering = new Set([...assignWorkouts(plan, units).byPlanned.values()].map(workoutDate));
+    return Object.fromEntries(dates.filter(d => states[d] === 'done' && !covering.has(d)).map(d => [d, true]));
+  }, [plan, units, states]); // eslint-disable-line react-hooks/exhaustive-deps
   const sessions = useMemo(() => weekSessions(plan, units, tasks, dates, today), [plan, units, tasks, dKey, today]); // eslint-disable-line react-hooks/exhaustive-deps
   const weekWorkouts = workouts.filter(w => dates.includes(workoutDate(w)));
   const plannedCount = sessions.filter(s => s.kind === 'planned').length;
@@ -357,6 +363,7 @@ export function SportScreen() {
           <GarminCard onStatus={setNotice} />
           {notice && <p className="px-2 text-xs" style={{ color: 'var(--text-secondary)' }}>{notice}</p>}
         </div>
+        <ActivitySheet />
       </div>
     );
   }
@@ -386,8 +393,8 @@ export function SportScreen() {
                   <ChevronRight size={14} strokeWidth={2.75} className="mx-0.5" style={{ color: 'var(--text-secondary)', opacity: 0.7 }} />
                 </>
               )}
-              <Flame size={16} color={fl.lit ? FLAME : 'var(--text-secondary)'} fill={fl.lit ? FLAME : 'none'} />
-              <span className="text-[15px] font-bold tabular-nums" style={{ color: fl.lit ? FLAME : 'var(--text-secondary)' }}>{fl.count}</span>
+              <Flame size={16} color={fl.count > 0 ? FLAME : 'var(--text-secondary)'} fill={fl.count > 0 ? FLAME : 'none'} />
+              <span className="text-[15px] font-bold tabular-nums" style={{ color: fl.count > 0 ? FLAME : 'var(--text-secondary)' }}>{fl.count}</span>
             </button>
             {/* Notifications et synchro réunies dans un même encart */}
             <div className="flex h-9 items-center rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
@@ -414,6 +421,7 @@ export function SportScreen() {
           onWeekOffsetChange: o => { vibrateLight(); setWeekOffset(o); },
           states,
           planned: Object.fromEntries(shownPieces.planned.map(d => [d, shownPieces.done.includes(d) ? 'done' : 'todo'])),
+          extra: extraDays,
           onPress: () => { vibrateLight(); setPlanOpen(true); },
         }} />
       </div>
@@ -502,6 +510,7 @@ export function SportScreen() {
           if (s.state === 'missed') planSession(s); else setOpenKey(s.key);
         }} />
       <PlanSheet open={planOpen} onClose={() => setPlanOpen(false)} />
+      <ActivitySheet />
       <GlanceEditor open={editorOpen} onClose={() => setEditorOpen(false)} ctx={ctx} />
       <NotificationsSheet open={notifOpen} onClose={() => setNotifOpen(false)}
         suggestions={suggestions} defaultTitle={defaultTitle} onAccept={acceptGroup} onRefuse={refuseGroups}
@@ -527,7 +536,7 @@ export function SportScreen() {
           </motion.div>
         )}
       </AnimatePresence>
-      <BottomSheet open={naming !== null} onClose={() => setNaming(null)} height="50dvh" z={60}
+      <BottomSheet open={naming !== null} onClose={() => setNaming(null)} size="compact" z={60}
         header={<h2 className="px-5 pb-2 text-[20px] font-bold" style={{ color: 'var(--text-primary)' }}>Nom de la séance</h2>}>
         <form className="space-y-2 px-5 pb-8" onSubmit={e => { e.preventDefault(); if (naming?.trim()) confirmGroup(naming.trim()); }}>
           <input value={naming ?? ''} onChange={e => setNaming(e.target.value)} autoFocus
@@ -551,7 +560,7 @@ export function SportScreen() {
         )}
       </AnimatePresence>
       <BottomSheet open={!!flameNotice && !planOpen && !openKey && !openWorkout && !tileOpen && !editorOpen && !notifOpen && !syncOpen && !calendarOpen}
-        onClose={() => closeNotice(false)} height="70dvh" z={60}>
+        onClose={() => closeNotice(false)} size="compact" z={60}>
         {flameNotice && (
           <div className="px-5 pb-8 text-center">
             <Flame size={44} className="mx-auto" color="var(--text-secondary)" strokeWidth={1.6} />

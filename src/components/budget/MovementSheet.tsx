@@ -62,7 +62,13 @@ export function MovementSheet() {
     setOffBudget(!!m?.offBudget);
     setReimburses(m?.reimburses ?? null);
     setTouchedCat(!!m?.categoryId);
-    if (!m) setTimeout(() => amountRef.current?.focus(), 350);
+    if (!m) {
+      // Le clavier est déjà ouvert (voir primeKeyboard) : le montant le récupère dès qu'il existe
+      const grab = () => { if (document.activeElement !== amountRef.current) amountRef.current?.focus({ preventScroll: true }); };
+      requestAnimationFrame(grab);
+      setTimeout(grab, 120);
+      setTimeout(grab, 400);
+    }
   }, [editor]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Catégorie proposée d'après le libellé (tant que l'utilisateur n'en a pas choisi une)
@@ -101,12 +107,12 @@ export function MovementSheet() {
     close();
   };
 
-  const pill = (active: boolean) => ({
-    backgroundColor: active ? accent : 'var(--bg-secondary)', color: active ? '#FFFFFF' : 'var(--text-primary)',
+  const pill = (active: boolean, onCard = false) => ({
+    backgroundColor: active ? accent : onCard ? 'var(--bg-card)' : 'var(--bg-secondary)', color: active ? '#FFFFFF' : 'var(--text-primary)',
   });
 
   return (
-    <BottomSheet open={!!editor} onClose={close} z={60} fixed scroll={false}
+    <BottomSheet open={!!editor} onClose={close} z={60} scroll={false}
       header={
         <div className="px-5 pb-2">
           <div className="flex rounded-xl p-1" style={{ backgroundColor: 'var(--bg-secondary)' }}>
@@ -210,17 +216,20 @@ export function MovementSheet() {
               </span>
             </label>
             {t === 'expense' && cards.length > 0 && (
-              <div className="flex flex-wrap gap-2 px-3 pb-2.5">
+              <div className="px-3 pb-2.5">
+                <p className="pb-2 text-[13px]" style={{ color: 'var(--text-secondary)' }}>Payé avec</p>
+                <div className="flex flex-wrap gap-2">
                 {cards.map(card => (
                   <button key={card.id} type="button" onClick={() => setCardId(card.id)}
-                    className="rounded-full px-3 py-1.5 text-[13px] font-medium" style={pill(cardId === card.id)}>
+                    className="rounded-full px-3 py-1.5 text-[13px] font-medium" style={pill(cardId === card.id, true)}>
                     {card.name}{card.deferred ? ' · différé' : ''}
                   </button>
                 ))}
                 <button type="button" onClick={() => setCardId(null)}
-                  className="rounded-full px-3 py-1.5 text-[13px] font-medium" style={pill(cardId === null)}>
+                  className="rounded-full px-3 py-1.5 text-[13px] font-medium" style={pill(cardId === null, true)}>
                   Virement / espèces
                 </button>
+                </div>
               </div>
             )}
           </div>

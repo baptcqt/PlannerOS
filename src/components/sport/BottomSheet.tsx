@@ -4,16 +4,22 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useDragControls } from 'framer-motion';
 
-export function BottomSheet({ open, onClose, children, header, height = '92dvh', z = 50, fixed = false, scroll = true }: {
-  open: boolean; onClose: () => void; children: ReactNode; height?: string; z?: number;
-  /** Hauteur toujours égale à height (le contenu défile dedans) au lieu de s'adapter au contenu */
-  fixed?: boolean;
+/** Deux hauteurs de feuille pour toute l'app : grande (contenu riche) et compacte (question, petit choix).
+ *  Toujours la même hauteur à l'ouverture ; jamais sous la barre d'état. */
+export const SHEET_LARGE = 'min(92dvh, calc(100dvh - env(safe-area-inset-top) - 24px))';
+export const SHEET_COMPACT = '60dvh';
+
+export function BottomSheet({ open, onClose, children, header, size = 'large', z = 50, scroll = true }: {
+  open: boolean; onClose: () => void; children: ReactNode; z?: number;
+  /** large : grande feuille (par défaut) ; compact : question ou petit choix */
+  size?: 'large' | 'compact';
   /** false : le contenu gère lui-même son défilement (ex. pages qu'on fait glisser) */
   scroll?: boolean;
   /** En-tête (titre…) : on peut aussi le tirer vers le bas pour fermer */
   header?: ReactNode;
 }) {
   const controls = useDragControls();
+  const height = size === 'compact' ? SHEET_COMPACT : SHEET_LARGE;
   const kb = useKeyboardInset(open);
   // Rendu à la racine de la page : rien (défilement, barre d'onglets) ne peut la couper
   return createPortal(
@@ -37,7 +43,7 @@ export function BottomSheet({ open, onClose, children, header, height = '92dvh',
               // Clavier ouvert : la feuille se pose juste au-dessus et rétrécit (sans pousser la page vers le haut)
               bottom: kb ? kb.inset : 0,
               maxHeight: kb ? `min(${height}, ${kb.height - 8}px)` : height,
-              height: fixed ? (kb ? `min(${height}, ${kb.height - 8}px)` : height) : undefined,
+              height: kb ? `min(${height}, ${kb.height - 8}px)` : height,
             }}
             role="dialog"
           >

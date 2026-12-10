@@ -2,6 +2,7 @@
 // statistiques et lien avec l'agenda.
 import { toLocalDateStr } from '@/lib/dateUtils';
 import type { TaskItem } from '@/types';
+import type { SportType } from './icons';
 
 export interface HevySet {
   index: number; type: string; weight_kg: number | null; reps: number | null;
@@ -20,6 +21,8 @@ export interface HevyWorkout {
   members?: HevyWorkout[];
   /** Photos et vidéos ajoutées à la séance dans Hevy */
   media?: { type: string; url: string; thumbnail_url?: string | null }[];
+  /** Activité ajoutée à la main dans PlannerOS (synchronisée avec le planning sport) */
+  manual?: { type: SportType };
 }
 export interface HealthDay {
   sleepSec?: number; sleepScore?: number; hrv?: number; restingHr?: number; steps?: number;

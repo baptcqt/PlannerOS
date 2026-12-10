@@ -21,7 +21,7 @@ export function ActivityLine({ w, checked, onToggle, pending }: { w: HevyWorkout
         <p className="truncate text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>{w.title || meta.title}</p>
         <p className="truncate text-xs first-letter:uppercase" style={{ color: 'var(--text-secondary)' }}>
           {format(parseISO(w.start_time), 'EEE d MMM · HH:mm', { locale: fr })} · {formatMinutes(workoutStats(w).minutes)}
-          {' · '}{w.garmin ? 'Garmin' : 'Hevy'}{pending ? ' · en attente' : ''}
+          {' · '}{w.manual ? 'ajoutée à la main' : w.garmin ? 'Garmin' : 'Hevy'}{pending ? ' · en attente' : ''}
         </p>
       </div>
       {checked !== undefined && (

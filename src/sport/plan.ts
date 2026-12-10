@@ -25,6 +25,8 @@ export interface SportPlan {
   bonusAsked?: string[];
   /** Semaines (lundi) dont le message « flamme perdue / pas allumée » a été vu */
   flameSeen?: string[];
+  /** Activités ajoutées à la main (comptent comme une séance Hevy / Garmin) */
+  manual?: HevyWorkout[];
   updatedAt: number;
 }
 
@@ -108,6 +110,7 @@ const GARMIN_TYPES: [RegExp, SportType][] = [
 ];
 
 export function inferType(w: HevyWorkout, fallback?: SportType): SportType {
+  if (w.manual) return w.manual.type;
   if (w.members?.length) {
     const types = w.members.map(m => inferType(m));
     return types.find(t => t === 'street' || t === 'gym') ?? types[0];
@@ -153,16 +156,26 @@ const LOOKBACK_DAYS = 14;
  * Séances faites un jour non prévu et pas encore rattachées.
  * Renvoie les rattachements évidents (séance replanifiée ce jour-là) et la prochaine question à poser.
  */
+/** Écart maximal entre deux activités d'une même sortie */
+const OUTING_GAP_MS = 60 * 60_000;
+
 export function pendingMatches(plan: SportPlan, workouts: HevyWorkout[], tasks: TaskItem[], today: string) {
   const minDate = toLocalDateStr(addDays(parseISO(today), -LOOKBACK_DAYS));
   const matches = { ...plan.matches };
   const auto: Record<string, string | null> = {};
   let question: MatchQuestion | null = null;
   const sorted = [...workouts].sort((a, b) => a.start_time.localeCompare(b.start_time));
-  for (const w of sorted) {
+  for (const [i, w] of sorted.entries()) {
     const d = workoutDate(w);
     if (w.id in matches || isPlannedDate(plan, d) || d < planStart(plan) || d < minDate) continue;
     if (!Object.keys(plan.days).length) continue;
+    // Même sortie (moins d'1 h après la fin de l'activité d'avant, le même jour) : même rattachement,
+    // sans nouvelle question (ex. course aller + street workout + course retour)
+    const prev = sorted[i - 1];
+    if (prev && prev.id in matches && workoutDate(prev) === d && Date.parse(w.start_time) - Date.parse(prev.end_time) <= OUTING_GAP_MS) {
+      matches[w.id] = auto[w.id] = matches[prev.id];
+      continue;
+    }
     const covered = assignWorkouts({ ...plan, matches }, workouts).byPlanned;
     // Séance replanifiée exprès ce jour-là : rattachement automatique
     const resched = tasks.find(t => t.sportFor && t.date === d && !covered.has(t.sportFor));

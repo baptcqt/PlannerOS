@@ -1,6 +1,7 @@
 // Swipe horizontal sur la timeline pour passer au jour précédent / suivant.
 // Le scroll vertical reste prioritaire : le geste n'est pris en compte que s'il
-// est nettement horizontal dès le départ (verrouillage de direction).
+// est nettement horizontal dès le départ (verrouillage de direction). Une fois
+// le sens choisi, l'autre est bloqué : la feuille ne part jamais en diagonale.
 import { useEffect, type RefObject } from 'react';
 
 const LOCK_DISTANCE = 10;   // px avant de décider la direction du geste
@@ -44,6 +45,8 @@ export function useDaySwipe(
         mode = Math.abs(mx) > Math.abs(my) * H_RATIO ? 'horizontal' : 'vertical';
         if (mode === 'vertical') return;
       }
+      // Geste horizontal : on bloque le défilement vertical (un seul sens à la fois)
+      if (e.cancelable) e.preventDefault();
       dx = mx;
       setOffset(dx * 0.6, false);
     };
@@ -73,7 +76,7 @@ export function useDaySwipe(
     };
 
     el.addEventListener('touchstart', onStart, { passive: true });
-    el.addEventListener('touchmove', onMove, { passive: true });
+    el.addEventListener('touchmove', onMove, { passive: false });
     el.addEventListener('touchend', onEnd);
     el.addEventListener('touchcancel', onEnd);
     el.addEventListener('click', onClickCapture, true);

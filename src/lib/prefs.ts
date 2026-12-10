@@ -36,7 +36,7 @@ interface PrefsState {
   dirty: string[];
   code: string | null;
   setCode: (code: string | null) => void;
-  put: (key: string, data: unknown) => void;
+  put: (key: string, data: unknown, at?: number) => void;
   sync: () => Promise<void>;
 }
 
@@ -53,15 +53,17 @@ export const usePrefs = create<PrefsState>((set, get) => ({
     let last: string | null = null;
     try { last = localStorage.getItem(CODE_KEY); } catch { /* ignore */ }
     if (last === code) return;
-    const dirty = Object.keys(get().items);
-    set({ dirty });
+    // Les réglages sont chiffrés avec le code : avec un nouveau code, on les rechiffrera (voir settingsSync)
+    const items = Object.fromEntries(Object.entries(get().items).filter(([k]) => !k.startsWith('set:')));
+    const dirty = Object.keys(items);
+    set({ items, dirty });
     try {
       localStorage.setItem(CODE_KEY, code);
       localStorage.setItem(LS_KEY, JSON.stringify({ items: get().items, dirty }));
     } catch { /* ignore */ }
   },
-  put: (key, data) => {
-    const items = { ...get().items, [key]: { updatedAt: Date.now(), data } };
+  put: (key, data, at) => {
+    const items = { ...get().items, [key]: { updatedAt: at ?? Date.now(), data } };
     const dirty = [...new Set([...get().dirty, key])];
     set({ items, dirty });
     try { localStorage.setItem(LS_KEY, JSON.stringify({ items, dirty })); } catch { /* ignore */ }

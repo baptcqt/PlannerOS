@@ -8,7 +8,7 @@ import {
 } from 'date-fns';
 import { fr, enUS } from 'date-fns/locale';
 import {
-  AlignJustify, List, Minus, ChevronRight, ChevronLeft,
+  AlignJustify, ListFilter, Minus, ChevronRight, ChevronLeft, Hourglass,
   ArrowUpRight, X
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
@@ -21,10 +21,17 @@ import { WeekStrip } from './WeekStrip';
 import { TaskCard } from './TaskCard';
 import { FreeTimeGap } from './FreeTimeGap';
 import { OverlapGroup } from './OverlapGroup';
+import { NowRail } from './NowRail';
 import { TaskDetailSheet } from './TaskDetailSheet';
 import { EnergyMonitor } from './EnergyMonitor';
 import type { TaskItem, DisplayDensity } from '@/types';
-import { isOverdue } from '@/lib/reminders';
+import { isOverdue, replannedElsewhere } from '@/lib/reminders';
+import { passesFilter } from '@/lib/categories';
+import { FilterSheet } from './FilterSheet';
+import { OverflowSheet } from './OverflowSheet';
+import { useOverflow } from '@/lib/overflow';
+
+const ASKED_KEY = 'planneros:overflow:asked';
 
 // Horloge partagée : se met à jour toutes les 30 s et au retour sur l'app
 // (sur mobile, les minuteurs sont suspendus quand l'écran est verrouillé).
@@ -78,14 +85,18 @@ function DensitySelector({
   density,
   onChange,
   accentColor,
+  filterCount,
+  onFilter,
 }: {
   density: DisplayDensity;
   onChange: (d: DisplayDensity) => void;
   accentColor: string;
+  /** Nombre de catégories filtrées (0 = tout affiché) */
+  filterCount: number;
+  onFilter: () => void;
 }) {
   const options: { value: DisplayDensity; label: string; icon: React.ComponentType<{ size?: number; color?: string }> }[] = [
     { value: 'complete', label: 'Complet', icon: AlignJustify },
-    { value: 'simplified', label: 'Simplifié', icon: List },
     { value: 'minimal', label: 'Minimaliste', icon: Minus },
   ];
 
@@ -98,7 +109,7 @@ function DensitySelector({
   }, [flash]);
 
   return (
-    <div className="relative">
+    <div className="relative flex items-center gap-1.5">
       <div className="flex items-center gap-1 rounded-xl p-1" style={{ backgroundColor: 'var(--bg-secondary)' }}>
         {options.map(({ value, label, icon: Icon }) => {
           const active = density === value;
@@ -118,6 +129,24 @@ function DensitySelector({
           );
         })}
       </div>
+      {/* Filtre par catégorie : dans son propre encart, à côté des deux vues (comme l'onglet Sport) */}
+      <motion.button
+        type="button"
+        whileTap={{ scale: 0.88 }}
+        onClick={onFilter}
+        className="relative flex h-10 w-10 items-center justify-center rounded-xl"
+        style={{ backgroundColor: filterCount ? accentColor : 'var(--bg-secondary)' }}
+        aria-label="Filtrer par catégorie"
+        title="Filtrer"
+      >
+        <ListFilter size={16} color={filterCount ? '#FFFFFF' : 'var(--text-secondary)'} />
+        {filterCount > 0 && (
+          <span className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[11px] font-bold"
+            style={{ backgroundColor: '#FFFFFF', color: accentColor }}>
+            {filterCount}
+          </span>
+        )}
+      </motion.button>
       <AnimatePresence>
         {flash && (
           <motion.div
@@ -127,7 +156,7 @@ function DensitySelector({
             className="pointer-events-none absolute right-0 top-full z-20 mt-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold text-white shadow-lg"
             style={{ backgroundColor: accentColor }}
           >
-            {flash === 'Complet' ? 'Vue complète' : flash === 'Simplifié' ? 'Vue simplifiée' : 'Vue minimaliste'}
+            {flash === 'Complet' ? 'Vue complète' : 'Vue minimaliste'}
           </motion.div>
         )}
       </AnimatePresence>
@@ -138,7 +167,7 @@ function DensitySelector({
 export function AgendaScreen() {
   const {
     tasks, settings, selectedDate, setSelectedDate,
-    updateSettings, setRescheduleOpen,
+    updateSettings, setRescheduleOpen, toggleTaskComplete,
   } = useAppStore(
     useShallow(state => ({
       tasks: state.tasks,
@@ -147,6 +176,7 @@ export function AgendaScreen() {
       setSelectedDate: state.setSelectedDate,
       updateSettings: state.updateSettings,
       setRescheduleOpen: state.setRescheduleOpen,
+      toggleTaskComplete: state.toggleTaskComplete,
     }))
   );
 
@@ -154,8 +184,12 @@ export function AgendaScreen() {
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
   const [pickerMonth, setPickerMonth] = useState(() => parseISO(selectedDate));
   const [overdueDismissed, setOverdueDismissed] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
+  // La vue Simplifiée a laissé sa place au filtre : on l'affiche comme la vue complète
+  const density: DisplayDensity = settings.displayDensity === 'simplified' ? 'complete' : settings.displayDensity;
   const timelineRef = useRef<HTMLDivElement>(null);
   const nowIndicatorRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   // Swipe gauche/droite sur la timeline : jour suivant / précédent
   const selectedDateRef = useRef(selectedDate);
@@ -167,6 +201,8 @@ export function AgendaScreen() {
   useDaySwipe(timelineRef, handleDaySwipe);
   const now = useNow();
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  const isTodaySelectedEarly = selectedDate === toLocalDateStr(now);
+  const openOverflow = useOverflow(st => st.open);
 
 
   // Tâches passées non terminées pour la bannière Replanifier
@@ -174,7 +210,7 @@ export function AgendaScreen() {
   const todayStr = toLocalDateStr(now);
   // Tâches à replanifier : jours passés + tâches d'aujourd'hui déjà terminées (heure de fin passée)
   const overdueCount = useMemo(
-    () => tasks.filter(t => isOverdue(t, now, settings)).length,
+    () => tasks.filter(t => isOverdue(t, now, settings) && !replannedElsewhere(t, tasks)).length,
     [tasks, now, settings]
   );
 
@@ -213,7 +249,7 @@ export function AgendaScreen() {
       const container = scheduledTasks.some(o => {
         if (o.id === t.id || isDone(o)) return false;
         const r = range(o);
-        return r.s < e && r.e > s && r.e >= e;
+        return r.s <= s && r.e >= e; // vraiment contenue (commence avant ou en même temps, finit après)
       });
       if (container) map.set(t.id, e);
     }
@@ -269,7 +305,12 @@ export function AgendaScreen() {
     for (const task of activeTasks) {
       const start = timeToMinutes(task.startTime!);
       const end = start + Math.max(task.durationMinutes, 1);
-      if (current && start < groupEnd) {
+      // Côte à côte seulement si le chevauchement est réel : plus de 30 min, ou plus de la moitié
+      // de la plus courte des deux tâches. Sinon elles se suivent (petite mention sur la seconde).
+      const prev = current?.[current.length - 1];
+      const overlap = Math.min(groupEnd, end) - start;
+      const shorter = prev ? Math.min(prev.durationMinutes, task.durationMinutes) : task.durationMinutes;
+      if (current && overlap > 0 && (overlap > 30 || overlap > shorter / 2)) {
         current.push(task);
         groupEnd = Math.max(groupEnd, end);
       } else {
@@ -315,11 +356,57 @@ export function AgendaScreen() {
         return itemEnd(item) >= plannedEnd; // commence avant, finit après : elle la contient
       });
       const entry: TimelineItem = { type: 'task', task, collapsed: true };
-      if (idx === -1) items.push(entry);
+      const host = idx >= 0 ? items[idx] : null;
+      if (host?.type === 'free' && host.slot.startMinutes < start) {
+        // Le temps libre qui la contient est coupé en deux : libre avant, la tâche, libre après
+        const slot = host.slot;
+        const piece = (a: number, b: number): TimelineItem[] => (b - a >= 5
+          ? [{ type: 'free', slot: { startMinutes: a, endMinutes: b, durationMinutes: b - a, startTime: minutesToTime(a), endTime: minutesToTime(b) } }]
+          : []);
+        const after = Math.max(start, earlyDoneUntil.get(task.id) ?? start);
+        items.splice(idx, 1, ...piece(slot.startMinutes, start), entry, ...piece(after, slot.endMinutes));
+      } else if (idx === -1) items.push(entry);
       else items.splice(idx, 0, entry);
     }
     return items;
   }, [activeTasks, scheduledTasks, freeSlots, earlyDoneUntil, dayBounds]);
+
+  // Tâche qui vient de finir (moins d'1 h) sans être cochée : on propose de la rallonger
+  const [askedTick, setAskedTick] = useState(0);
+  const overflowAsk = useMemo(() => {
+    if (!isTodaySelectedEarly) return null;
+    let asked: string[] = [];
+    try { asked = JSON.parse(localStorage.getItem(ASKED_KEY) ?? '[]') as string[]; } catch { /* rien */ }
+    const isDone = (t: TaskItem) => (t.recurrence !== 'none' ? t.completedDates?.includes(selectedDate) : t.completed);
+    const cands = scheduledTasks.filter(t => {
+      if (isDone(t) || t.source === 'calendar_ics' || asked.includes(`${t.id}|${selectedDate}`)) return false;
+      const end = timeToMinutes(t.startTime!) + t.durationMinutes;
+      return end <= nowMinutes && nowMinutes - end <= 60;
+    });
+    return cands.sort((a, b) => (timeToMinutes(b.startTime!) + b.durationMinutes) - (timeToMinutes(a.startTime!) + a.durationMinutes))[0] ?? null;
+  }, [scheduledTasks, selectedDate, nowMinutes, askedTick, isTodaySelectedEarly]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dismissAsk = (t: TaskItem) => {
+    let asked: string[] = [];
+    try { asked = JSON.parse(localStorage.getItem(ASKED_KEY) ?? '[]') as string[]; } catch { /* rien */ }
+    localStorage.setItem(ASKED_KEY, JSON.stringify([...asked.slice(-50), `${t.id}|${selectedDate}`]));
+    setAskedTick(x => x + 1);
+  };
+
+  // Filtre par catégorie : on retire les tâches masquées après la mise en page,
+  // pour que le temps libre reste juste (une tâche masquée ne crée pas de « temps libre »)
+  const filter = useMemo(() => settings.agendaFilter ?? [], [settings.agendaFilter]);
+  const shownItems = useMemo(() => {
+    if (!filter.length) return timelineItems;
+    return timelineItems.flatMap((item): TimelineItem[] => {
+      if (item.type === 'task') return passesFilter(item.task, filter) ? [item] : [];
+      if (item.type === 'group') {
+        const kept = item.tasks.filter(t => passesFilter(t, filter));
+        if (!kept.length) return [];
+        return kept.length === 1 ? [{ type: 'task', task: kept[0] }] : [{ ...item, tasks: kept }];
+      }
+      return [item];
+    });
+  }, [timelineItems, filter]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const cyclePhase =
     settings.cycleEnabled && settings.cycleLastPeriodStart
@@ -332,15 +419,15 @@ export function AgendaScreen() {
   const weekday = format(selectedDateObj, 'EEEE', { locale });
   const year = format(selectedDateObj, 'yyyy');
 
-  const allDayOrUnscheduled = dayTasks.filter(t => t.startTime === null || t.isAllDay);
+  const allDayOrUnscheduled = dayTasks.filter(t => (t.startTime === null || t.isAllDay) && passesFilter(t, filter));
   const isTodaySelected = selectedDate === todayStr;
 
   // Aujourd'hui, les créneaux libres s'adaptent à l'heure : un créneau déjà
   // passé disparaît, celui en cours ne compte que le temps qu'il reste.
   const displayItems = useMemo(() => {
-    if (!isTodaySelected) return timelineItems;
+    if (!isTodaySelected) return shownItems;
     const fromMinutes = Math.ceil(nowMinutes / 5) * 5; // arrondi aux 5 min suivantes
-    return timelineItems.flatMap((item): typeof timelineItems => {
+    return shownItems.flatMap((item): typeof timelineItems => {
       if (item.type !== 'free') return [item];
       const { slot } = item;
       if (slot.endMinutes <= fromMinutes) return [];
@@ -352,7 +439,24 @@ export function AgendaScreen() {
         slot: { ...slot, startMinutes: fromMinutes, startTime: minutesToTime(fromMinutes), durationMinutes },
       }];
     });
-  }, [timelineItems, isTodaySelected, nowMinutes]);
+  }, [shownItems, isTodaySelected, nowMinutes]);
+
+  // Petit chevauchement avec la tâche d'avant (pas assez pour les mettre côte à côte)
+  const overlapWithPrevious = (index: number) => {
+    const item = displayItems[index];
+    if (item?.type !== 'task' || item.collapsed) return undefined;
+    const start = timeToMinutes(item.task.startTime!);
+    for (let i = index - 1; i >= 0; i--) {
+      const p = displayItems[i];
+      if (p.type === 'free') return undefined;
+      const end = p.type === 'group'
+        ? Math.max(...p.tasks.map(t => timeToMinutes(t.startTime!) + t.durationMinutes))
+        : timeToMinutes(p.task.startTime!) + p.task.durationMinutes;
+      if (p.type === 'task' && p.collapsed) continue;
+      return end > start ? end - start : undefined;
+    }
+    return undefined;
+  };
 
   // Position de la barre « maintenant » : juste avant le premier élément qui
   // commence après l'heure actuelle (ou en fin de liste si tout est passé).
@@ -415,9 +519,11 @@ export function AgendaScreen() {
           </button>
 
           <DensitySelector
-            density={settings.displayDensity}
+            density={density}
             onChange={(d) => updateSettings({ displayDensity: d })}
             accentColor={settings.accentColor}
+            filterCount={filter.length}
+            onFilter={() => setFilterOpen(true)}
           />
         </div>
 
@@ -441,6 +547,29 @@ export function AgendaScreen() {
             budget={settings.dailyEnergyBudget}
             accentColor={settings.accentColor}
           />
+        )}
+
+        {/* Question automatique : une tâche vient de finir sans être cochée — elle déborde ? */}
+        {overflowAsk && (
+          <div className="mx-1 mb-2 rounded-2xl px-3.5 py-2.5" style={{ backgroundColor: `${overflowAsk.color}1F`, border: `1px solid ${overflowAsk.color}55` }}>
+            <div className="flex items-start gap-2">
+              <Hourglass size={15} className="mt-0.5 flex-shrink-0" style={{ color: overflowAsk.color }} />
+              <span className="flex-1 text-xs font-semibold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                « {overflowAsk.title} » devait finir à {minutesToTime(timeToMinutes(overflowAsk.startTime!) + overflowAsk.durationMinutes)}. Tu continues ?
+              </span>
+              <button type="button" onClick={() => dismissAsk(overflowAsk)} className="-m-1 p-1" aria-label="Ne plus demander pour cette tâche">
+                <X size={14} style={{ color: 'var(--text-secondary)' }} />
+              </button>
+            </div>
+            <div className="mt-2 flex gap-1.5 pl-[23px]">
+              {[15, 30].map(m => (
+                <button key={m} type="button" onClick={() => { dismissAsk(overflowAsk); openOverflow(overflowAsk, selectedDate, m); }}
+                  className="rounded-lg px-2.5 py-1.5 text-xs font-bold" style={{ backgroundColor: overflowAsk.color, color: '#FFFFFF' }}>+{m} min</button>
+              ))}
+              <button type="button" onClick={() => { dismissAsk(overflowAsk); void toggleTaskComplete(overflowAsk.id, selectedDate); }}
+                className="rounded-lg px-2.5 py-1.5 text-xs font-semibold" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>C'est fini ✓</button>
+            </div>
+          </div>
         )}
 
         {/* Bannière Replanifier si tâches passées en attente */}
@@ -478,7 +607,7 @@ export function AgendaScreen() {
       <div
         ref={timelineRef}
         className="flex-1 overflow-y-auto scroll-touch rounded-t-[28px] pb-32 relative"
-        style={{ backgroundColor: 'var(--bg-card)', touchAction: 'pan-y' }}
+        style={{ backgroundColor: 'var(--bg-card)', touchAction: 'pan-y', overscrollBehavior: 'none' }}
       >
         {/* Poignée discrète */}
         <div className="flex justify-center pt-2.5 pb-1">
@@ -496,7 +625,7 @@ export function AgendaScreen() {
                   key={task.id}
                   task={task}
                   date={selectedDate}
-                  density={settings.displayDensity}
+                  density={density}
                   onDetailOpen={setSelectedTask}
                   isPast={selectedDate < todayStr}
                 />
@@ -521,17 +650,24 @@ export function AgendaScreen() {
               </p>
             </div>
           ) : (
-            <div className="pt-2">
+            <div ref={listRef} className="relative pt-2">
+              {/* Rail continu + heure actuelle (pas en vue minimaliste : une ligne par tâche, sans rail) */}
+              {density !== 'minimal' && (
+                <NowRail ref={nowIndicatorRef} accent={settings.accentColor}
+                  nowMinutes={isTodaySelected ? now.getHours() * 60 + now.getMinutes() : selectedDate < todayStr ? Infinity : null}
+                  version={`${selectedDate}|${density}|${displayItems.length}|${displayItems.map(i => (i.type === 'task' ? i.task.id + i.task.completed : i.type)).join()}`} />
+              )}
               {displayItems.map((item, index) => (
                 <Fragment key={item.type === 'task' ? item.task.id : item.type === 'group' ? `group-${item.tasks[0].id}` : `free-${index}`}>
-                  {isTodaySelected && index === nowInsertIndex && (
+                  {density === 'minimal' && isTodaySelected && index === nowInsertIndex && (
                     <CurrentTimeIndicator ref={nowIndicatorRef} accentColor={settings.accentColor} now={now} />
                   )}
                   {item.type === 'task' ? (
                     <TaskCard
+                      overlapMinutes={overlapWithPrevious(index)}
                       task={item.task}
                       date={selectedDate}
-                      density={settings.displayDensity}
+                      density={density}
                       onDetailOpen={setSelectedTask}
                       isPast={
                         selectedDate < todayStr ||
@@ -551,7 +687,7 @@ export function AgendaScreen() {
                       tasks={item.tasks}
                       date={selectedDate}
                       onDetailOpen={setSelectedTask}
-                      density={settings.displayDensity}
+                      density={density}
                       compact={
                         selectedDate < todayStr ||
                         (isTodaySelected && item.tasks.every(t =>
@@ -561,13 +697,13 @@ export function AgendaScreen() {
                   ) : (
                     <FreeTimeGap
                       slot={item.slot}
-                      density={settings.displayDensity}
+                      density={density}
                       current={isTodaySelected && index === nowInsertIndex && item.slot.startMinutes <= Math.ceil(nowMinutes / 5) * 5}
                     />
                   )}
                 </Fragment>
               ))}
-              {isTodaySelected && nowInsertIndex === displayItems.length && (
+              {density === 'minimal' && isTodaySelected && nowInsertIndex === displayItems.length && (
                 <CurrentTimeIndicator ref={nowIndicatorRef} accentColor={settings.accentColor} now={now} />
               )}
             </div>
@@ -663,6 +799,8 @@ export function AgendaScreen() {
         onClose={() => setSelectedTask(null)}
         onReplace={setSelectedTask}
       />
+      <FilterSheet open={filterOpen} onClose={() => setFilterOpen(false)} />
+      <OverflowSheet />
     </div>
   );
 }

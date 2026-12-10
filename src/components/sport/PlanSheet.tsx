@@ -37,7 +37,7 @@ export function PlanSheet({ open, onClose }: { open: boolean; onClose: () => voi
   const selected = WEEK.filter(d => plan.days[d]);
 
   return (
-    <BottomSheet open={open} onClose={onClose} height="85dvh">
+    <BottomSheet open={open} onClose={onClose}>
       <div className="px-5 pb-10">
         <h2 className="text-[22px] font-bold" style={{ color: 'var(--text-primary)' }}>Planning d'entraînement</h2>
         <p className="mt-1 text-sm" style={{ color: 'var(--text-secondary)' }}>Choisis les jours où tu veux t'entraîner.</p>

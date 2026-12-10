@@ -1,5 +1,6 @@
 // Données du Budget : enregistrées sur l'appareil et synchronisées avec le code de synchro.
 // Chaque élément (mouvement, catégories, cartes…) porte sa date de modification : la plus récente gagne.
+import { primeKeyboard } from '@/lib/keyboard';
 import { create } from 'zustand';
 import { generateId } from '@/lib/dateUtils';
 import type { Card, Category, MonthPlan, Movement, SyncItem } from './types';
@@ -46,7 +47,11 @@ export const useBudgetStore = create<BudgetState>((set, get) => ({
   syncing: false,
   syncError: null,
   editor: null,
-  openEditor: (editor) => set({ editor }),
+  openEditor: (editor) => {
+    // Nouveau mouvement : clavier ouvert dès le toucher (le montant prend le relais à l'ouverture)
+    if (editor && !editor.movement && !editor.prefill) primeKeyboard('decimal');
+    set({ editor });
+  },
 
   put: (key, data) => {
     const items = { ...get().items, [key]: { updatedAt: Date.now(), data } };

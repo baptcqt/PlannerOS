@@ -64,11 +64,13 @@ export function BudgetScreen() {
   }, [month, plan]);
 
   const byCategory = useMemo(() => {
-    const map = new Map<string, { total: number; subs: Map<string, number> }>();
-    for (const id of Object.keys(plan?.budgets ?? {})) map.set(id, { total: 0, subs: new Map() });
+    const map = new Map<string, { total: number; subs: Map<string, number>; advance: number }>();
+    for (const id of Object.keys(plan?.budgets ?? {})) map.set(id, { total: 0, subs: new Map(), advance: 0 });
     for (const m of counted) {
       if (m.type !== 'expense' || !m.categoryId) continue;
-      const e = map.get(m.categoryId) ?? { total: 0, subs: new Map() };
+      const e = map.get(m.categoryId) ?? { total: 0, subs: new Map(), advance: 0 };
+      // Avance (à me faire rembourser) : à part, hors du montant de la catégorie
+      if (m.advance) { e.advance += m.amount; map.set(m.categoryId, e); continue; }
       e.total += m.amount;
       const sk = m.subcategory ?? 'Sans précision';
       e.subs.set(sk, (e.subs.get(sk) ?? 0) + m.amount);
@@ -76,7 +78,6 @@ export function BudgetScreen() {
     }
     return [...map.entries()].sort((a, b) => b[1].total - a[1].total || (plan?.budgets[b[0]] ?? 0) - (plan?.budgets[a[0]] ?? 0));
   }, [counted, plan]);
-  const maxCat = byCategory[0]?.[1].total ?? 1;
 
   const days = useMemo(() => {
     const g = new Map<string, Movement[]>();
@@ -293,14 +294,14 @@ export function BudgetScreen() {
             {/* Par catégorie : une barre par catégorie, touche pour le détail */}
             {byCategory.length > 0 && (
               <div className="rounded-2xl p-2" style={{ backgroundColor: 'var(--bg-card)' }}>
-                {byCategory.filter(([, e]) => showAllCats || e.total > 0).map(([id, e]) => {
+                {byCategory.filter(([, e]) => showAllCats || e.total > 0 || e.advance > 0).map(([id, e]) => {
                   const c = catOf(id);
                   const Icon = iconFor(c?.icon);
                   const color = c?.color ?? '#8E8E93';
                   const open = openCat === id;
                   const b = res?.byCategory[id];
                   const hasBudget = !!b && b.budget > 0;
-                  const ratio = hasBudget ? b.spent / b.budget : e.total / maxCat;
+                  const ratio = hasBudget ? b.spent / b.budget : 0;
                   const barColor = hasBudget && ratio > 1 ? '#FF453A' : hasBudget && b.strict && ratio >= 0.8 ? '#FF9F0A' : color;
                   return (
                     <div key={id}>
@@ -316,9 +317,14 @@ export function BudgetScreen() {
                               {euro(hasBudget ? b.spent : e.total)}{hasBudget && <span className="text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}> / {euro(b.budget)}</span>}
                             </span>
                           </span>
-                          <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                            <span className="block h-full rounded-full" style={{ width: `${ratio > 0 ? Math.min(100, Math.max(3, ratio * 100)) : 0}%`, backgroundColor: barColor }} />
-                          </span>
+                          {hasBudget ? (
+                            <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                              <span className="block h-full rounded-full" style={{ width: `${ratio > 0 ? Math.min(100, Math.max(3, ratio * 100)) : 0}%`, backgroundColor: barColor }} />
+                            </span>
+                          ) : (
+                            // Sans budget, une barre ferait croire à un budget en partie consommé
+                            <span className="mt-0.5 block text-[11px]" style={{ color: 'var(--text-secondary)' }}>Sans budget</span>
+                          )}
                         </span>
                       </button>
                       {open && (
@@ -329,6 +335,12 @@ export function BudgetScreen() {
                               <span className="tabular-nums" style={{ color: 'var(--text-secondary)' }}>{euro(v)}</span>
                             </div>
                           ))}
+                          {e.advance > 0 && (
+                            <div className="flex justify-between text-[13px] italic">
+                              <span style={{ color: 'var(--text-secondary)', opacity: 0.75 }}>En plus : avances à me faire rembourser</span>
+                              <span className="tabular-nums" style={{ color: 'var(--text-secondary)', opacity: 0.75 }}>{euro(e.advance)}</span>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>

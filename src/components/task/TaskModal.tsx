@@ -1,9 +1,9 @@
 // Modale de création/édition de tâches (bottom sheet 2 étapes, fidèle aux captures Structured)
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useDragControls } from 'framer-motion';
 import { useState, useEffect, useRef } from 'react';
 import {
   X, ChevronRight, ChevronLeft, Bell, Repeat, Zap,
-  Plus, Trash2, Calendar, Clock, Sun
+  Plus, Trash2, Calendar, Clock, Sun, Layers, Lock
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
@@ -11,10 +11,21 @@ import { useHaptics } from '@/hooks/useHaptics';
 import { parseTaskTitle } from '@/lib/nlp';
 import { getEstimationStats, isSignificant, formatRatio, suggestDuration } from '@/lib/estimation';
 import { IconPicker } from './IconPicker';
+import { CategoryPicker } from './CategoryPicker';
+import { ExactDuration } from '@/components/common/ExactDuration';
+import { SHEET_LARGE } from '@/components/sport/BottomSheet';
+import { sportCategory } from '@/lib/categories';
+import { draftFromTemplate } from '@/lib/templates';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import type { TaskRecurrence, EnergyLevel, SubTask, TaskItem } from '@/types';
 import { generateId, toLocalDateStr, formatDuration, timeToMinutes, minutesToTime, getTasksForDate, recurrenceWeekdays, recurrenceLabel } from '@/lib/dateUtils';
-import { parseISO } from 'date-fns';
+import { format, parseISO } from 'date-fns';
+import { fr } from 'date-fns/locale';
+import { useSportStore } from '@/sport/useSportStore';
+import { applyGroups } from '@/sport/groups';
+import { mondayOf, weekDates, weekSessions, type Session } from '@/sport/plan';
+import { sportMeta } from '@/sport/icons';
+import { TASK_ICON } from '@/components/sport/sportActions';
 
 const COLOR_PALETTE = [
   '#F27979', '#F59E0B', '#EAB308', '#65A30D',
@@ -63,7 +74,7 @@ export function TaskModal() {
   const {
     taskModalOpen, taskDraft, taskModalStep,
     closeModal, setTaskDraft, setModalStep,
-    saveTaskFromDraft, settings, tasks, openEditModal,
+    saveTaskFromDraft, settings, tasks, openEditModal, updateSettings,
   } = useAppStore(
     useShallow(state => ({
       taskModalOpen: state.taskModalOpen,
@@ -76,10 +87,12 @@ export function TaskModal() {
       settings: state.settings,
       tasks: state.tasks,
       openEditModal: state.openEditModal,
+      updateSettings: state.updateSettings,
     }))
   );
 
   const { vibrateMedium } = useHaptics();
+  const dragControls = useDragControls();
   const titleRef = useRef<HTMLInputElement>(null);
   const [showIconPicker, setShowIconPicker] = useState(false);
   const [newSubtask, setNewSubtask] = useState('');
@@ -169,6 +182,9 @@ export function TaskModal() {
     }
   };
 
+  // Séances de sport à proposer : à rattraper, ou prévues ce jour-là sans être dans l'agenda
+  const sportPlan = useSportStore(st => st.plan);
+  const sportWorkouts = useSportStore(st => st.workouts);
   if (!taskDraft) return null;
 
   // Suggestions = tâches de la Boîte de réception, celles qui tiennent dans le
@@ -187,10 +203,67 @@ export function TaskModal() {
     const nextStart = Math.min(24 * 60, ...timed.filter(t => t.start > start).map(t => t.start));
     freeMinutes = busyNow ? 0 : nextStart - start;
   }
+  // Chevauchement (avertissement discret, rien n'est interdit) : « Placer après » décale jusqu'au premier créneau libre
+  let clash: TaskItem | null = null;
+  let placeAfter: string | null = null;
+  if (taskDraft.date && taskDraft.startTime && !taskDraft.isAllDay) {
+    const others = getTasksForDate(tasks, taskDraft.date)
+      .filter(t => t.id !== taskDraft.id && t.startTime && !t.isAllDay)
+      .map(t => ({ t, s: timeToMinutes(t.startTime!), e: timeToMinutes(t.startTime!) + t.durationMinutes }));
+    const s0 = timeToMinutes(taskDraft.startTime), d = taskDraft.durationMinutes;
+    clash = others.filter(o => o.s < s0 + d && o.e > s0).sort((a, b) => a.s - b.s)[0]?.t ?? null;
+    if (clash) {
+      let s = s0;
+      for (let k = 0; k < 20; k++) {
+        const hit = others.filter(o => o.s < s + d && o.e > s);
+        if (!hit.length) break;
+        s = Math.max(...hit.map(o => o.e));
+      }
+      placeAfter = s + d <= 24 * 60 ? minutesToTime(s) : null;
+    }
+  }
   const fits = (t: TaskItem) => freeMinutes === null || t.durationMinutes <= freeMinutes;
   const inboxSuggestions = [...inboxTasks].sort((a, b) =>
     Number(fits(b)) - Number(fits(a)) || a.createdAt - b.createdAt
   );
+
+  // Séances : celle prévue le jour choisi (pas encore dans l'agenda), puis celles à rattraper
+  // (manquées cette semaine et pas encore replanifiées), si le jour choisi n'est pas passé
+  const sportSuggestions: { s: Session; missed: boolean }[] = [];
+  const sportToday = toLocalDateStr();
+  if (taskDraft.date && Object.keys(sportPlan.days).length) {
+    const units = applyGroups(sportWorkouts, sportPlan.groups);
+    const draftWeek = weekSessions(sportPlan, units, tasks, weekDates(mondayOf(parseISO(taskDraft.date))), sportToday);
+    for (const s of draftWeek) {
+      if (s.kind === 'planned' && s.state === 'todo' && s.plannedDate === taskDraft.date && !s.task) sportSuggestions.push({ s, missed: false });
+    }
+    if (taskDraft.date >= sportToday) {
+      const thisWeek = weekSessions(sportPlan, units, tasks, weekDates(mondayOf(new Date())), sportToday);
+      for (const s of [...thisWeek].reverse()) {
+        const replanned = !!s.task && s.task.sportFor === s.plannedDate && !!s.task.date && s.task.date !== s.plannedDate;
+        if (s.kind === 'planned' && s.state === 'missed' && !replanned) sportSuggestions.push({ s, missed: true });
+      }
+    }
+  }
+  // Les séances proposées prennent la couleur de la catégorie Sport
+  const sportCat = sportCategory(settings.categories);
+  const planSport = ({ s }: { s: Session }) => {
+    const meta = sportMeta(s.type);
+    // La séance avait déjà sa tâche ce jour-là : on la déplace (comme « Replanifier »), pas de doublon
+    const own = s.task;
+    if (own && own.recurrence === 'none' && own.date === s.plannedDate && !own.completed) {
+      openEditModal(own, { date: taskDraft.date, startTime: refStart, isAllDay: false, sportFor: s.plannedDate ?? undefined });
+      return;
+    }
+    iconTouchedRef.current = true;
+    if (sportCat) colorTouchedRef.current = true;
+    setTaskDraft({
+      ...(sportCat ? { color: sportCat.color, categoryId: sportCat.id } : {}),
+      title: s.task?.title ?? meta.title, icon: TASK_ICON[s.type], durationMinutes: s.task?.durationMinutes ?? 60,
+      sportFor: s.plannedDate ?? undefined, startTime: refStart, isAllDay: false,
+    });
+    setModalStep(2);
+  };
 
   // Conseil de durée basé sur le temps réellement passé en mode Focus
   const estimation = getEstimationStats(tasks);
@@ -251,24 +324,34 @@ export function TaskModal() {
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
             transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+            // Glisser l'en-tête vers le bas pour fermer (comme les autres feuilles)
+            drag="y"
+            dragListener={false}
+            dragControls={dragControls}
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0, bottom: 0.7 }}
+            onDragEnd={(_, info) => { if (info.offset.y > 110 || info.velocity.y > 600) closeModal(); }}
             className="fixed bottom-0 left-0 right-0 z-50 overflow-hidden rounded-t-3xl pb-safe mx-auto max-w-md flex flex-col"
-            style={{ backgroundColor: 'var(--bg-card)', maxHeight: '92vh' }}
+            style={{ backgroundColor: 'var(--bg-card)', height: SHEET_LARGE }}
           >
-            {/* En-tête plein couleur (comme la capture 2 de Structured) */}
+            {/* En-tête plein couleur : on le tire vers le bas pour fermer (sauf l'icône et le titre) */}
             <div
-              className="px-5 pt-4 pb-6 transition-colors duration-200"
-              style={{ backgroundColor: taskDraft.color }}
+              className="px-5 pt-1.5 pb-4 transition-colors duration-200"
+              style={{ backgroundColor: taskDraft.color, touchAction: 'none' }}
+              onPointerDown={e => dragControls.start(e)}
             >
-              <div className="flex items-center justify-between mb-4">
+              <div className="mx-auto mb-1.5 h-1 w-10 rounded-full bg-white/50" aria-hidden />
+              <div className="flex items-center justify-between mb-2.5">
                 <motion.button
                   type="button"
                   whileTap={{ scale: 0.88 }}
                   onClick={closeModal}
-                  className="flex h-10 w-10 items-center justify-center rounded-full"
+                  onPointerDown={e => e.stopPropagation()}
+                  className="flex h-9 w-9 items-center justify-center rounded-full"
                   style={{ backgroundColor: 'rgba(0,0,0,0.28)' }}
                   aria-label="Fermer"
                 >
-                  <X size={20} color="#FFFFFF" />
+                  <X size={18} color="#FFFFFF" />
                 </motion.button>
 
                 <span className="text-xs font-semibold uppercase tracking-wider text-white/85">
@@ -282,14 +365,15 @@ export function TaskModal() {
                   type="button"
                   whileTap={{ scale: 0.9 }}
                   onClick={() => setShowIconPicker(v => !v)}
-                  className="flex h-16 w-16 flex-shrink-0 items-center justify-center rounded-2xl border-2 border-white shadow-md"
+                  onPointerDown={e => e.stopPropagation()}
+                  className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-2xl border-2 border-white shadow-md"
                   style={{ backgroundColor: '#3A3A3C' }}
                   aria-label="Choisir une icône"
                 >
-                  <DynamicIcon name={taskDraft.icon} size={28} color={taskDraft.color} />
+                  <DynamicIcon name={taskDraft.icon} size={26} color={taskDraft.color} />
                 </motion.button>
 
-                <div className="flex-1 min-w-0">
+                <div className="flex-1 min-w-0" onPointerDown={e => e.stopPropagation()}>
                   <input
                     ref={titleRef}
                     type="text"
@@ -301,7 +385,7 @@ export function TaskModal() {
                       }
                     }}
                     placeholder="Que veux-tu faire ?"
-                    className="w-full bg-transparent text-xl font-semibold text-white outline-none placeholder-white/60 border-b border-white/50 pb-1.5"
+                    className="w-full bg-transparent text-lg font-semibold text-white outline-none placeholder-white/60 border-b border-white/50 pb-1"
                   />
                   {taskDraft.startTime && (
                     <p className="text-xs text-white/85 mt-1 font-medium">
@@ -313,7 +397,7 @@ export function TaskModal() {
             </div>
 
             {/* Corps scrollable */}
-            <div className="overflow-y-auto scroll-touch px-5 pb-8 flex-1">
+            <div className="min-h-0 overflow-y-auto scroll-touch px-5 pb-8 flex-1">
               <AnimatePresence mode="wait">
                 {taskModalStep === 1 && (
                   <motion.div
@@ -321,7 +405,7 @@ export function TaskModal() {
                     initial={{ opacity: 0, x: -16 }}
                     animate={{ opacity: 1, x: 0 }}
                     exit={{ opacity: 0, x: -16 }}
-                    className="flex flex-col gap-5 pt-4"
+                    className="flex flex-col gap-4 pt-3"
                   >
                     {/* Sélecteur d'icônes */}
                     <AnimatePresence>
@@ -344,6 +428,54 @@ export function TaskModal() {
                         </motion.div>
                       )}
                     </AnimatePresence>
+
+                    {/* Modèles : une tâche qui revient, prête en un toucher (on passe direct au créneau) */}
+                    {!taskDraft.id && !taskDraft.title && (settings.templates ?? []).length > 0 && (
+                      <div>
+                        <h4 className="mb-2.5 text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>Modèles</h4>
+                        <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 scroll-touch" style={{ scrollbarWidth: 'none' }}>
+                          {(settings.templates ?? []).map(tpl => (
+                            <motion.button key={tpl.id} type="button" whileTap={{ scale: 0.92 }}
+                              onClick={() => {
+                                iconTouchedRef.current = true;
+                                colorTouchedRef.current = true;
+                                setTaskDraft(draftFromTemplate(tpl));
+                                setModalStep(2);
+                              }}
+                              className="flex flex-shrink-0 items-center gap-2 rounded-2xl py-2 pl-2.5 pr-3.5 text-left"
+                              style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                              <span className="flex h-8 w-8 items-center justify-center rounded-xl" style={{ backgroundColor: `${tpl.color}2E` }}>
+                                <DynamicIcon name={tpl.icon} size={16} color={tpl.color} />
+                              </span>
+                              <span>
+                                <span className="block text-sm font-semibold leading-tight" style={{ color: 'var(--text-primary)' }}>{tpl.title}</span>
+                                <span className="block text-[11px]" style={{ color: 'var(--text-secondary)' }}>{formatDuration(tpl.durationMinutes)}</span>
+                              </span>
+                            </motion.button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Catégorie : donne la couleur et l'icône (modifiables ensuite) */}
+                    <CategoryPicker
+                      categories={settings.categories ?? []}
+                      selected={taskDraft.categoryId}
+                      accent={taskDraft.color}
+                      onSelect={cat => {
+                        if (!cat) { setTaskDraft({ categoryId: undefined }); return; }
+                        colorTouchedRef.current = true;
+                        iconTouchedRef.current = true;
+                        setTaskDraft({ categoryId: cat.id, color: cat.color, icon: cat.icon });
+                      }}
+                      onCreate={(name, color) => {
+                        const cat = { id: `c-${generateId()}`, name, color, icon: taskDraft.icon === 'CheckCircle2' ? 'Folder' : taskDraft.icon };
+                        void updateSettings({ categories: [...(settings.categories ?? []), cat] });
+                        colorTouchedRef.current = true;
+                        iconTouchedRef.current = true;
+                        setTaskDraft({ categoryId: cat.id, icon: cat.icon, color });
+                      }}
+                    />
 
                     {/* Couleurs rapides */}
                     <div>
@@ -385,13 +517,42 @@ export function TaskModal() {
                               : `Une autre tâche est déjà prévue à ${refStart}`}
                           </p>
                         )}
-                        {inboxSuggestions.length === 0 ? (
+                        {inboxSuggestions.length === 0 && sportSuggestions.length === 0 ? (
                           <p className="rounded-2xl px-4 py-3 text-xs leading-relaxed" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}>
                             Ta boîte de réception est vide. Les idées que tu y notes apparaîtront ici,
                             celles qui tiennent dans ton temps libre en premier.
                           </p>
                         ) : (
                           <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                            {sportSuggestions.map(({ s, missed }, idx) => {
+                              const meta = sportMeta(s.type);
+                              const dur = s.task?.durationMinutes ?? 60;
+                              const ok = freeMinutes === null || dur <= freeMinutes;
+                              return (
+                                <motion.button
+                                  key={s.key}
+                                  type="button"
+                                  whileTap={{ scale: 0.98 }}
+                                  onClick={() => planSport({ s })}
+                                  className="flex w-full items-center gap-3.5 px-4 py-3 text-left"
+                                  style={{ borderTop: idx > 0 ? '1px solid var(--border-subtle)' : 'none', opacity: ok ? 1 : 0.55 }}
+                                >
+                                  <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center">
+                                    <DynamicIcon name={TASK_ICON[s.type]} size={22} color={missed ? '#F27979' : sportCat?.color ?? taskDraft.color} />
+                                  </div>
+                                  <div className="flex-1 min-w-0">
+                                    <div className="text-xs first-letter:uppercase" style={{ color: ok ? '#10B981' : 'var(--text-secondary)' }}>
+                                      {formatDuration(dur)} · {missed
+                                        ? `à rattraper (${format(parseISO(s.plannedDate!), 'EEE d MMM', { locale: fr }).replace(/\./g, '')})`
+                                        : 'séance prévue ce jour'}
+                                    </div>
+                                    <div className="text-[15px] font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                                      {s.task?.title ?? meta.title}
+                                    </div>
+                                  </div>
+                                </motion.button>
+                              );
+                            })}
                             {inboxSuggestions.slice(0, 5).map((t, idx) => {
                               const ok = fits(t);
                               return (
@@ -406,7 +567,7 @@ export function TaskModal() {
                                     isAllDay: false,
                                   })}
                                   className="flex w-full items-center gap-3.5 px-4 py-3 text-left"
-                                  style={{ borderTop: idx > 0 ? '1px solid var(--border-subtle)' : 'none', opacity: ok ? 1 : 0.55 }}
+                                  style={{ borderTop: idx > 0 || sportSuggestions.length ? '1px solid var(--border-subtle)' : 'none', opacity: ok ? 1 : 0.55 }}
                                 >
                                   <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center">
                                     <DynamicIcon name={t.icon} size={22} color={t.color} />
@@ -533,6 +694,29 @@ export function TaskModal() {
                       </button>
                     </div>
 
+                    {/* Horaire fixe : ne bouge pas quand une autre tâche déborde */}
+                    {!taskDraft.isAllDay && (
+                      <div className="flex items-center justify-between rounded-xl px-4 py-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2.5">
+                            <Lock size={16} style={{ color: 'var(--text-secondary)' }} />
+                            <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Horaire fixe</span>
+                          </div>
+                          <p className="mt-0.5 pl-[26px] text-xs" style={{ color: 'var(--text-secondary)' }}>Ne se décale pas si une tâche d'avant déborde</p>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label="Horaire fixe"
+                          aria-pressed={!!taskDraft.fixedTime}
+                          onClick={() => setTaskDraft({ fixedTime: !taskDraft.fixedTime })}
+                          className="h-7 w-12 flex-shrink-0 rounded-full p-1 transition-colors"
+                          style={{ backgroundColor: taskDraft.fixedTime ? taskDraft.color : 'var(--border-subtle)' }}
+                        >
+                          <div className="h-5 w-5 rounded-full bg-white transition-transform" style={{ transform: taskDraft.fixedTime ? 'translateX(20px)' : 'translateX(0)' }} />
+                        </button>
+                      </div>
+                    )}
+
                     {/* Heure de début, Heure de fin & Durée */}
                     {!taskDraft.isAllDay && (
                       <>
@@ -563,6 +747,20 @@ export function TaskModal() {
                             />
                           </div>
                         </div>
+                        {clash && (
+                          <div className="-mt-1 flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-xl px-3 py-2 text-xs" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}>
+                            <Layers size={13} className="flex-shrink-0" />
+                            <span className="min-w-0 flex-1 leading-snug">
+                              Chevauche <strong style={{ color: 'var(--text-primary)' }}>{clash.title}</strong> ({clash.startTime}–{minutesToTime(timeToMinutes(clash.startTime!) + clash.durationMinutes)})
+                            </span>
+                            {placeAfter && (
+                              <button type="button" onClick={() => setTaskDraft({ startTime: placeAfter })}
+                                className="ml-auto flex-shrink-0 rounded-lg px-2.5 py-1.5 font-semibold" style={{ backgroundColor: `${taskDraft.color}40`, color: 'var(--text-primary)' }}>
+                                Placer après ({placeAfter})
+                              </button>
+                            )}
+                          </div>
+                        )}
 
                         <div>
                           <div className="flex items-center justify-between mb-2">
@@ -597,6 +795,7 @@ export function TaskModal() {
                               </motion.button>
                             ))}
                           </div>
+                          <ExactDuration minutes={taskDraft.durationMinutes} accent={taskDraft.color} onChange={handleDurationSelect} />
                           {suggestedDuration !== null && estimation && !estimationApplied && suggestedDuration !== taskDraft.durationMinutes && (
                             <button
                               type="button"
@@ -774,14 +973,14 @@ export function TaskModal() {
 
                       {taskDraft.subtasks.map(subtask => (
                         <div key={subtask.id} className="flex items-center gap-2 mb-2">
-                          <div
-                            className="flex-1 rounded-xl px-3 py-2.5"
-                            style={{ backgroundColor: 'var(--bg-secondary)' }}
-                          >
-                            <span className="text-sm" style={{ color: 'var(--text-primary)' }}>
-                              {subtask.title}
-                            </span>
-                          </div>
+                          <input
+                            value={subtask.title}
+                            onChange={e => setTaskDraft({ subtasks: taskDraft.subtasks.map(s => s.id === subtask.id ? { ...s, title: e.target.value } : s) })}
+                            onBlur={e => { if (!e.target.value.trim()) handleRemoveSubtask(subtask.id); }}
+                            className="min-w-0 flex-1 rounded-xl px-3 py-2.5 text-sm outline-none"
+                            style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
+                            aria-label="Modifier la sous-tâche"
+                          />
                           <button
                             type="button"
                             onClick={() => handleRemoveSubtask(subtask.id)}

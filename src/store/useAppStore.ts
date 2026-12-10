@@ -399,6 +399,9 @@ export const useAppStore = create<AppState>()(
         alerts: original.alerts,
         energyLevel: original.energyLevel,
         subtasks: original.subtasks,
+        categoryId: original.categoryId,
+        templateId: original.templateId,
+        fixedTime: original.fixedTime,
         ...prefill,
       };
       // Avec un pré-remplissage (ex. « Planifier » depuis la Boîte), on ouvre
@@ -456,6 +459,9 @@ export const useAppStore = create<AppState>()(
           alerts: taskDraft.alerts,
           energyLevel: taskDraft.energyLevel,
           subtasks: taskDraft.subtasks,
+          categoryId: taskDraft.categoryId,
+          templateId: taskDraft.templateId,
+          fixedTime: taskDraft.fixedTime || undefined,
           ...(taskDraft.sportFor ? { sportFor: taskDraft.sportFor } : {}),
         });
       } else {
@@ -476,6 +482,9 @@ export const useAppStore = create<AppState>()(
           energyLevel: taskDraft.energyLevel,
           subtasks: taskDraft.subtasks,
           sportFor: taskDraft.sportFor,
+          categoryId: taskDraft.categoryId,
+          templateId: taskDraft.templateId,
+          fixedTime: taskDraft.fixedTime || undefined,
           source: 'user',
         });
       }

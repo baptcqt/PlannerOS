@@ -75,7 +75,21 @@ interface SportState {
   updatePlan: (patch: Partial<SportPlan>, code: string | null) => void;
   mergePlan: (remote: unknown) => void;
   setFocusDate: (d: string | null) => void;
+  /** Ajoute ou modifie une activité faite à la main */
+  saveManual: (w: HevyWorkout, code: string | null) => void;
+  /** Formulaire « Ajouter une activité » ouvert (w = activité à modifier, null = nouvelle) */
+  activityForm: { w: HevyWorkout | null } | null;
+  openActivityForm: (w: HevyWorkout | null) => void;
+  closeActivityForm: () => void;
+  deleteManual: (id: string, code: string | null) => void;
 }
+
+/** Séances Hevy (avec la montre) + activités Garmin + activités ajoutées à la main */
+const combine = (raw: HevyWorkout[], watch: HevyWorkout[], plan: SportPlan) => {
+  const merged = mergeWatch(raw, watch);
+  if (!plan.manual?.length) return merged;
+  return [...merged, ...plan.manual].sort((a, b) => Date.parse(b.start_time) - Date.parse(a.start_time));
+};
 
 const extras0 = readJson<Extras>(EXTRA_KEY, { watch: [], health: {}, report: null });
 
@@ -93,6 +107,7 @@ export const useSportStore = create<SportState>((set, get) => ({
   lastPulledAt: null,
   error: null,
   focusDate: null,
+  activityForm: null,
   messages: readJson<SportMessage[]>(MSG_KEY, []),
   sources: readJson<SportState['sources']>(SRC_KEY, {}),
   seen: readJson<string[] | null>(SEEN_KEY, null),
@@ -115,7 +130,7 @@ export const useSportStore = create<SportState>((set, get) => ({
 
   load: async () => {
     const raw = (await db.workouts.toArray()) as HevyWorkout[];
-    set({ raw, workouts: mergeWatch(raw, get().watch) });
+    set({ raw, workouts: combine(raw, get().watch, get().plan) });
   },
 
   replaceAll: async (workouts, templates, extras) => {
@@ -132,7 +147,7 @@ export const useSportStore = create<SportState>((set, get) => ({
     localStorage.setItem(EXTRA_KEY, JSON.stringify(ex));
     set(s => ({
       raw: workouts, watch: ex.watch, health: ex.health, garminReport: ex.report,
-      workouts: mergeWatch(workouts, ex.watch), templates: templates ?? s.templates,
+      workouts: combine(workouts, ex.watch, s.plan), templates: templates ?? s.templates,
     }));
   },
 
@@ -179,7 +194,7 @@ export const useSportStore = create<SportState>((set, get) => ({
   updatePlan: (patch, code) => {
     const plan: SportPlan = { ...get().plan, ...patch, updatedAt: Date.now() };
     localStorage.setItem(PLAN_KEY, JSON.stringify(plan));
-    set({ plan });
+    set(s => ({ plan, workouts: combine(s.raw, s.watch, plan) }));
     if (code) void callHevy(code, 'plan-save', undefined, plan).catch(() => undefined);
   },
 
@@ -189,8 +204,19 @@ export const useSportStore = create<SportState>((set, get) => ({
     if ((r.updatedAt ?? 0) <= get().plan.updatedAt) return;
     const plan = withDefaults(r);
     localStorage.setItem(PLAN_KEY, JSON.stringify(plan));
-    set({ plan });
+    set(s => ({ plan, workouts: combine(s.raw, s.watch, plan) }));
   },
 
   setFocusDate: (d) => set({ focusDate: d }),
+
+  openActivityForm: (w) => set({ activityForm: { w } }),
+  closeActivityForm: () => set({ activityForm: null }),
+  saveManual: (w, code) => {
+    const list = get().plan.manual ?? [];
+    const manual = list.some(x => x.id === w.id) ? list.map(x => (x.id === w.id ? w : x)) : [...list, w];
+    get().updatePlan({ manual }, code);
+  },
+  deleteManual: (id, code) => {
+    get().updatePlan({ manual: (get().plan.manual ?? []).filter(x => x.id !== id) }, code);
+  },
 }));
