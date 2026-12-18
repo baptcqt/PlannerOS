@@ -18,7 +18,7 @@ export function LateItems({ items, categories }: { items: PlannedState[]; catego
         const income = categories.find(c => c.id === x.line.categoryId)?.kind === 'income';
         const draft = {
           type: income ? 'income' : 'expense', amount: x.line.amount, date: x.date, categoryId: x.line.categoryId,
-          title: x.line.title, fixed: true, cardId: null, source: 'manual',
+          title: x.line.title, ...(x.line.subcategory ? { subcategory: x.line.subcategory } : {}), fixed: true, cardId: null, source: 'manual', ...(x.line.accountId ? { accountId: x.line.accountId } : {}),
         } as const;
         return (
           <div key={x.line.id} className="flex items-center gap-3 rounded-2xl px-4 py-3" style={{ border: '1.5px dashed #FF9F0A', backgroundColor: '#FF9F0A12' }}>

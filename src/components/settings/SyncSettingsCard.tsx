@@ -80,7 +80,7 @@ export function SyncSettingsCard({ onStatus }: { onStatus: (msg: string) => void
         </h4>
         <p className="text-xs leading-relaxed mt-1" style={{ color: 'var(--text-secondary)' }}>
           Retrouve tes tâches sur ton téléphone et ton ordinateur. Pas de compte : les appareils
-          qui ont le même code partagent leurs tâches, leur budget et leurs calendriers importés. Les autres réglages restent propres à chaque appareil.
+          qui ont le même code partagent leurs tâches, leur budget, leurs calendriers, leurs réglages et leur journal Focus.
         </p>
       </div>
 

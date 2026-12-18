@@ -80,9 +80,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icons/*.png', 'icons/*.svg', 'push-sw.js'],
       manifest: {
-        name: 'PlannerOS – Planificateur TDAH',
+        name: 'PlannerOS',
         short_name: 'PlannerOS',
-        description: 'Planificateur visuel de journée pensé pour les TDAH',
+        description: 'Ton agenda visuel, ton sport et ton budget au même endroit',
         theme_color: '#000000',
         background_color: '#000000',
         display: 'standalone',

@@ -142,6 +142,8 @@ export interface AppSettings {
   agendaFilter: string[];
   /** Modèles de tâches */
   templates: TaskTemplate[];
+  /** Fonctionnalités 2.0 (IA, analyses) : désactivées par défaut, à activer dans les Réglages */
+  labsEnabled: boolean;
 }
 
 export interface FreeTimeSlot {

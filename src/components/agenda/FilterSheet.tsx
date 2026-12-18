@@ -67,17 +67,17 @@ export function FilterSheet({ open, onClose }: { open: boolean; onClose: () => v
   return (
     <BottomSheet open={open} onClose={onClose} header={
       <div className="flex items-end justify-between px-5 pb-2">
-        <div>
-          <h2 className="text-[22px] font-bold" style={{ color: 'var(--text-primary)' }}>Filtrer l'agenda</h2>
+        <div className="min-w-0">
+          <h2 className="whitespace-nowrap text-[22px] font-bold" style={{ color: 'var(--text-primary)' }}>Filtrer l'agenda</h2>
           <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
             {filter.length ? `${filter.length} catégorie${filter.length > 1 ? 's' : ''} affichée${filter.length > 1 ? 's' : ''}` : 'Tout est affiché'}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-shrink-0 gap-2">
           {filter.length > 0 && !manage && (
             <button type="button" onClick={() => void updateSettings({ agendaFilter: [] })}
-              className="rounded-xl px-3 py-2 text-sm font-semibold" style={{ backgroundColor: `${accent}26`, color: accent }}>
-              Tout afficher
+              className="whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold" style={{ backgroundColor: `${accent}26`, color: accent }}>
+              Tout voir
             </button>
           )}
           <button type="button" onClick={() => { setManage(m => !m); setConfirm(null); setEditing(null); }}

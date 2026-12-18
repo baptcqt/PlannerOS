@@ -29,3 +29,4 @@ dist-ssr
 # Build TypeScript / Vercel
 *.tsbuildinfo
 .vercel
+public/tutos/*.erreur.png

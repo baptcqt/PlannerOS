@@ -4,10 +4,15 @@ import { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   RefreshCw, Bell, Paintbrush, Settings2, Forward, Flame, Target,
-  AlarmClock, Calendar, ListChecks, Power, LayoutGrid, Mic,
-  HelpCircle, Sparkles, ChevronRight, ChevronLeft, Upload, Download,
-  Trash2, Check, Play, Copy, Plus
+  AlarmClock, Calendar, ListChecks,
+  Sparkles, ChevronRight, ChevronLeft, Upload, Download,
+  Trash2, Check, Copy, Plus,
+  Clapperboard, Dumbbell, Smartphone, Wallet, PieChart, Tags,
 } from 'lucide-react';
+import { TutoLibrary, TUTOS } from './TutoLibrary';
+import { useBudgetStore } from '@/budget/useBudgetStore';
+import { BudgetResetRow } from '@/components/budget/BudgetReset';
+import { BudgetSettingsHost, type BudgetSettingsWhich } from '@/components/budget/BudgetSettingsHost';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
@@ -36,7 +41,8 @@ type SubPage =
   | 'awake'
   | 'calendars'
   | 'reminders'
-  | 'onesec'
+  | 'sport'
+  | 'tutos'
   | 'shortcuts'
   | 'whatsnew';
 
@@ -131,7 +137,7 @@ function SettingsRow({
 export function SettingsScreen() {
   const {
     settings, updateSettings, tasks, importTasksBulk,
-    exportData, importData, resetData, setRescheduleOpen, startFocus,
+    exportData, importData, resetData, setRescheduleOpen,
   } = useAppStore(
     useShallow(state => ({
       settings: state.settings,
@@ -142,12 +148,13 @@ export function SettingsScreen() {
       importData: state.importData,
       resetData: state.resetData,
       setRescheduleOpen: state.setRescheduleOpen,
-      startFocus: state.startFocus,
     }))
   );
 
   const { vibrateLight, vibrateSuccess, vibrateError } = useHaptics();
   const [subPage, setSubPage] = useState<SubPage>(null);
+  const [budgetSheet, setBudgetSheet] = useState<BudgetSettingsWhich>(null);
+  const { budgetSyncing, budgetSyncError } = useBudgetStore(useShallow(s => ({ budgetSyncing: s.syncing, budgetSyncError: s.syncError })));
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [confirmResetStep, setConfirmResetStep] = useState(0);
 
@@ -366,36 +373,42 @@ export function SettingsScreen() {
           </div>
 
           <div className="flex-1 overflow-y-auto scroll-touch px-4 pb-32 space-y-6">
-            {/* Synchronisation */}
+            {/* Connexions : tout ce qui relie l'app à l'extérieur */}
             <section>
               <h3 className="px-2 pb-1.5 text-sm font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                Synchronisation
+                Connexions
               </h3>
               <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
                 <SettingsRow
                   icon={RefreshCw}
                   iconBg="#F27979"
                   label="Sauvegarde et synchro"
-                  value={settings.syncCode ? 'Activée' : 'Sur cet appareil'}
+                  value={settings.syncCode ? 'Activée' : 'Désactivée'}
                   onClick={() => setSubPage('sync')}
+                />
+                <SettingsRow
+                  icon={Calendar}
+                  iconBg="#F43F5E"
+                  label="Calendriers"
+                  value={(settings.calendarFeeds ?? []).length ? `${(settings.calendarFeeds ?? []).length}` : undefined}
+                  onClick={() => setSubPage('calendars')}
+                />
+                <SettingsRow
+                  icon={Dumbbell}
+                  iconBg="#8B5CF6"
+                  label="Sport · Hevy et Garmin"
+                  onClick={() => setSubPage('sport')}
                   isLast
                 />
               </div>
             </section>
 
-            {/* Général */}
+            {/* Agenda : comment l'app t'accompagne au quotidien */}
             <section>
               <h3 className="px-2 pb-1.5 text-sm font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                Général
+                Agenda
               </h3>
               <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
-                <SettingsRow
-                  icon={Bell}
-                  iconBg="#22C55E"
-                  label="Notifications & Alertes"
-                  value="Configurer"
-                  onClick={() => setSubPage('notifications')}
-                />
                 <SettingsRow
                   icon={Paintbrush}
                   iconBg="#4ADE80"
@@ -409,21 +422,18 @@ export function SettingsScreen() {
                   onClick={() => setSubPage('presentation')}
                 />
                 <SettingsRow
-                  icon={Settings2}
-                  iconBg="#38BDF8"
-                  label="Avancé"
-                  onClick={() => setSubPage('advanced')}
-                  isLast
+                  icon={Bell}
+                  iconBg="#22C55E"
+                  label="Notifications et rappels"
+                  onClick={() => setSubPage('notifications')}
                 />
-              </div>
-            </section>
-
-            {/* Fonctionnalités */}
-            <section>
-              <h3 className="px-2 pb-1.5 text-sm font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                Fonctionnalités
-              </h3>
-              <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
+                <SettingsRow
+                  icon={AlarmClock}
+                  iconBg="#FB923C"
+                  label="Plan du matin"
+                  value={settings.morningPlanEnabled ? settings.morningPlanTime : 'Désactivé'}
+                  onClick={() => setSubPage('awake')}
+                />
                 <SettingsRow
                   icon={Forward}
                   iconBg="#FACC15"
@@ -441,78 +451,75 @@ export function SettingsScreen() {
                   icon={Target}
                   iconBg="#FB7185"
                   label="Cycle des saisons"
-                  value={settings.cycleEnabled ? 'Actif' : 'Configurer'}
+                  value={settings.cycleEnabled ? 'Actif' : 'Désactivé'}
                   onClick={() => setSubPage('cycle')}
                   isLast
                 />
               </div>
             </section>
 
-            {/* Intégrations */}
+            {/* Budget */}
             <section>
               <h3 className="px-2 pb-1.5 text-sm font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                Intégrations
+                Budget
+              </h3>
+              <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
+                <SettingsRow icon={Wallet} iconBg="#0A84FF" label="Comptes et cartes" onClick={() => setBudgetSheet('accounts')} />
+                <SettingsRow icon={PieChart} iconBg="#FF9F0A" label="Budget du mois" onClick={() => setBudgetSheet('plan')} />
+                <SettingsRow icon={Tags} iconBg="#BF5AF2" label="Catégories" onClick={() => setBudgetSheet('categories')} />
+                <SettingsRow icon={RefreshCw} iconBg="#30D158" label="Synchroniser le budget"
+                  value={budgetSyncing ? '…' : budgetSyncError ? 'Erreur' : undefined}
+                  onClick={() => { if (settings.syncCode) void useBudgetStore.getState().sync(settings.syncCode); else setSubPage('sync'); }} />
+                <BudgetResetRow />
+              </div>
+            </section>
+
+            {/* Outils */}
+            <section>
+              <h3 className="px-2 pb-1.5 text-sm font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                Outils
               </h3>
               <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
                 <SettingsRow
-                  icon={AlarmClock}
-                  iconBg="#FB923C"
-                  label="Plan du matin"
-                  value="Plan du matin"
-                  onClick={() => setSubPage('awake')}
-                />
-                <SettingsRow
-                  icon={Calendar}
-                  iconBg="#F43F5E"
-                  label="Calendriers (.ics)"
-                  onClick={() => setSubPage('calendars')}
-                />
-                <SettingsRow
                   icon={ListChecks}
                   iconBg="#22C55E"
-                  label="Rappels (Import masse)"
+                  label="Ajouter plusieurs tâches d'un coup"
                   onClick={() => setSubPage('reminders')}
                 />
                 <SettingsRow
-                  icon={Power}
-                  iconBg="#818CF8"
-                  label="Mode Focus"
-                  value="Lancer"
-                  onClick={() => setSubPage('onesec')}
-                />
-                <SettingsRow
-                  icon={LayoutGrid}
-                  iconBg="#FB923C"
-                  label="Widgets & PWA"
-                  onClick={() => setSubPage('presentation')}
-                />
-                <SettingsRow
-                  icon={Mic}
-                  iconBg="#F97316"
-                  label="Siri & Raccourcis"
-                  onClick={() => setSubPage('shortcuts')}
+                  icon={Settings2}
+                  iconBg="#38BDF8"
+                  label="Avancé"
+                  value={settings.labsEnabled ? 'Fonctions 2.0' : undefined}
+                  onClick={() => setSubPage('advanced')}
                   isLast
                 />
               </div>
             </section>
 
-            {/* Soutien & À propos */}
+            {/* Aide */}
             <section>
               <h3 className="px-2 pb-1.5 text-sm font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                Soutien
+                Aide
               </h3>
               <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
                 <SettingsRow
-                  icon={HelpCircle}
+                  icon={Clapperboard}
+                  iconBg="#F97316"
+                  label="Tutos vidéo"
+                  value={`${TUTOS.length}`}
+                  onClick={() => setSubPage('tutos')}
+                />
+                <SettingsRow
+                  icon={Smartphone}
                   iconBg="#60A5FA"
-                  label="Aide & Astuces iOS"
+                  label="Installer l'app et Siri"
                   onClick={() => setSubPage('shortcuts')}
                 />
                 <SettingsRow
                   icon={Sparkles}
                   iconBg="#FACC15"
                   label="Nouveautés"
-                  value="v2.0"
                   onClick={() => setSubPage('whatsnew')}
                   isLast
                 />
@@ -534,12 +541,6 @@ export function SettingsScreen() {
                 </div>
 
                 <SyncSettingsCard onStatus={flashStatus} />
-
-                <CalendarFeedCard onStatus={flashStatus} />
-
-                <HevyCard onStatus={flashStatus} />
-
-                <GarminCard onStatus={flashStatus} />
 
                 <input ref={jsonInputRef} type="file" accept=".json" onChange={handleImportJSON} className="hidden" />
 
@@ -572,7 +573,7 @@ export function SettingsScreen() {
           {/* === SOUS-PAGE : NOTIFICATIONS & ALERTES === */}
           {subPage === 'notifications' && (
             <>
-              {renderSubHeader('Notifications & Alertes')}
+              {renderSubHeader('Notifications et rappels')}
               <div className="flex-1 overflow-y-auto px-4 pb-32 space-y-4">
                 <PushSettingsCard onStatus={flashStatus} />
 
@@ -939,6 +940,19 @@ export function SettingsScreen() {
                   </div>
                 </div>
 
+                {/* Fonctionnalités 2.0 : IA et analyses, mises de côté tant qu'elles ne sont pas au point */}
+                <div className="rounded-2xl px-4 py-3.5" style={{ backgroundColor: 'var(--bg-card)' }}>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <span className="block text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Fonctionnalités 2.0 (expérimental)</span>
+                      <span className="mt-0.5 block text-xs leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                        Bulle IA, découpage en petites étapes, conseils de durée selon le mode Focus.
+                      </span>
+                    </div>
+                    <Toggle checked={!!settings.labsEnabled} onChange={v => void updateSettings({ labsEnabled: v })} accentColor={settings.accentColor} />
+                  </div>
+                </div>
+
                 {/* Fonctionnalités intelligentes */}
                 <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
                   {[
@@ -946,7 +960,6 @@ export function SettingsScreen() {
                     { key: 'smartColorEnabled' as const, label: 'Prédiction de couleur' },
                     { key: 'smartIconsEnabled' as const, label: 'Icônes intelligentes 2.0' },
                     { key: 'smartSuggestionsEnabled' as const, label: 'Suggestions 2.0' },
-                    { key: 'aiAssistantVisible' as const, label: 'Afficher la bulle IA' },
                   ].map((item, idx, arr) => (
                     <div
                       key={item.key}
@@ -1191,8 +1204,9 @@ export function SettingsScreen() {
           {/* === SOUS-PAGE : CALENDRIERS (.ICS) === */}
           {subPage === 'calendars' && (
             <>
-              {renderSubHeader('Calendriers (.ics)')}
+              {renderSubHeader('Calendriers')}
               <div className="flex-1 overflow-y-auto px-4 pb-32 space-y-4">
+
                 <input ref={icsInputRef} type="file" accept=".ics,.ical" onChange={handleImportICSFile} className="hidden" />
 
                 <button
@@ -1283,6 +1297,8 @@ export function SettingsScreen() {
                     ))}
                   </div>
                 )}
+                {/* Dans l'autre sens : l'agenda PlannerOS visible dans Calendrier Apple */}
+                <CalendarFeedCard onStatus={flashStatus} />
               </div>
             </>
           )}
@@ -1290,7 +1306,7 @@ export function SettingsScreen() {
           {/* === SOUS-PAGE : RAPPELS (IMPORT EN MASSE) === */}
           {subPage === 'reminders' && (
             <>
-              {renderSubHeader('Rappels · Import en masse')}
+              {renderSubHeader("Ajouter plusieurs tâches")}
               <div className="flex-1 overflow-y-auto px-4 pb-32 space-y-4">
                 <div className="rounded-2xl p-4 space-y-3" style={{ backgroundColor: 'var(--bg-card)' }}>
                   <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
@@ -1319,38 +1335,32 @@ export function SettingsScreen() {
           )}
 
           {/* === SOUS-PAGE : ONE SEC (MODE FOCUS) === */}
-          {subPage === 'onesec' && (
+          {/* === SOUS-PAGE : SPORT (Hevy, Garmin) === */}
+          {subPage === 'sport' && (
             <>
-              {renderSubHeader('Mode Focus')}
-              <div className="flex-1 overflow-y-auto px-4 pb-32 space-y-3">
+              {renderSubHeader('Sport · Hevy et Garmin')}
+              <div className="flex-1 overflow-y-auto px-4 pb-32 space-y-4">
                 <p className="text-sm px-1" style={{ color: 'var(--text-secondary)' }}>
-                  Choisis une tâche pour lancer immédiatement le minuteur avec exercice de respiration :
+                  Tes séances Hevy et tes données Garmin (sommeil, pas, activités) alimentent l'onglet Sport. Il faut d'abord activer la synchro.
                 </p>
-                {tasks.slice(0, 10).map(t => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => startFocus(t.id)}
-                    className="flex w-full items-center justify-between rounded-2xl p-4"
-                    style={{ backgroundColor: 'var(--bg-card)' }}
-                  >
-                    <div className="text-left">
-                      <div className="font-semibold text-sm" style={{ color: 'var(--text-primary)' }}>{t.title}</div>
-                      <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                        {t.durationMinutes} min
-                      </div>
-                    </div>
-                    <Play size={18} style={{ color: settings.accentColor }} />
-                  </button>
-                ))}
+                <HevyCard onStatus={flashStatus} />
+                <GarminCard onStatus={flashStatus} />
               </div>
+            </>
+          )}
+
+          {/* === SOUS-PAGE : TUTOS VIDÉO === */}
+          {subPage === 'tutos' && (
+            <>
+              {renderSubHeader('Tutos vidéo')}
+              <TutoLibrary />
             </>
           )}
 
           {/* === SOUS-PAGE : SIRI & RACCOURCIS === */}
           {subPage === 'shortcuts' && (
             <>
-              {renderSubHeader('Siri & Raccourcis iOS')}
+              {renderSubHeader("Installer l'app et Siri")}
               <div className="flex-1 overflow-y-auto px-4 pb-32 space-y-4">
                 <div className="rounded-2xl p-4 space-y-3" style={{ backgroundColor: 'var(--bg-card)' }}>
                   <h4 className="text-sm font-bold" style={{ color: 'var(--text-primary)' }}>
@@ -1415,6 +1425,7 @@ export function SettingsScreen() {
           )}
         </div>
       )}
+      <BudgetSettingsHost which={budgetSheet} onClose={() => setBudgetSheet(null)} />
     </div>
   );
 }

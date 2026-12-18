@@ -2,7 +2,7 @@
 // Le solde saisi dans le plan inclut déjà tout ce qui est daté avant le jour de départ :
 // ces mouvements et lignes prévues ne sont donc jamais recomptés.
 import { getDaysInMonth } from 'date-fns';
-import type { Card, MonthPlan, Movement, PlanLine } from './types';
+import type { MonthPlan, Movement, PlanLine } from './types';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -15,7 +15,25 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 export type PlannedStatus = 'before' | 'matched' | 'late' | 'upcoming';
 export interface PlannedState { line: PlanLine; date: string; status: PlannedStatus; movement?: Movement }
 
-export interface DayPoint { date: string; money: number; projected: boolean; bank: number; label?: string }
+export interface DayPoint { date: string; money: number; projected: boolean }
+
+export interface CategorySpend { spent: number; variable: number; fixed: number; offBudget: number; budget: number; strict: boolean; /** Avances (à se faire rembourser) : hors « spent » */ advance: number }
+
+/** Répartition des dépenses d'une liste par catégorie (avances exclues) : variable / fixe / hors budget */
+export function splitByCategory(ms: Movement[], budgets: Record<string, number> = {}, strict: string[] = []): Record<string, CategorySpend> {
+  const out: Record<string, CategorySpend> = {};
+  const get = (id: string) => (out[id] ??= { spent: 0, variable: 0, fixed: 0, offBudget: 0, budget: budgets[id] || 0, strict: strict.includes(id), advance: 0 });
+  for (const id of Object.keys(budgets)) get(id);
+  for (const m of ms) {
+    if (m.type !== 'expense' || !m.categoryId) continue;
+    if (m.advance) { get(m.categoryId).advance += m.amount; continue; }
+    const c = get(m.categoryId);
+    c.spent += m.amount;
+    if (m.fixed) c.fixed += m.amount; else if (m.offBudget) c.offBudget += m.amount; else c.variable += m.amount;
+  }
+  for (const c of Object.values(out)) { c.spent = r2(c.spent); c.variable = r2(c.variable); c.fixed = r2(c.fixed); c.offBudget = r2(c.offBudget); c.advance = r2(c.advance); }
+  return out;
+}
 
 export interface MonthResult {
   daysInMonth: number;
@@ -52,20 +70,13 @@ export interface MonthResult {
   startMoney: number;
   moneyNow: number;
   projectedEnd: number;
-  byCategory: Record<string, { spent: number; budget: number; strict: boolean }>;
+  /** Par catégorie : total (hors avances), et sa part variable (comparée au budget), fixe et hors budget */
+  byCategory: Record<string, CategorySpend>;
+  /** Dépenses fixes saisies depuis le jour de départ (hors avances) */
+  fixedSpent: number;
   series: DayPoint[];
-  /** Solde du compte bancaire (les achats carte différée n'y sont qu'au jour du débit) */
-  bankNow: number;
-  /** Point le plus bas du compte bancaire d'ici la fin du mois */
-  bankLow: { date: string; amount: number } | null;
-  /** Dépassement du découvert autorisé au point le plus bas (0 si aucun) */
-  overdraftGap: number;
-  /** Premier jour où le compte passe sous la limite (découvert autorisé, ou 0 sans découvert) */
-  overdraftFrom: string | null;
   /** Avances pas encore remboursées */
   openAdvances: Movement[];
-  /** Prochains débits des cartes différées dans le mois */
-  cardDebits: { cardId: string; date: string; amount: number }[];
 }
 
 export const dateInMonth = (month: string, day: number) => {
@@ -80,7 +91,9 @@ function match(line: PlanLine, pool: Movement[]) {
     ((t && m.title?.trim().toLowerCase() === t) || Math.abs(m.amount - line.amount) <= line.amount * 0.15));
 }
 
-export function computeMonth(plan: MonthPlan, movements: Movement[], today: string, cards: Card[] = []): MonthResult {
+// Le solde réel des comptes, le découvert et les prélèvements de carte viennent des comptes (voir accounts.ts :
+// buildLedger, projectAccount). Ici : le budget du mois seulement.
+export function computeMonth(plan: MonthPlan, movements: Movement[], today: string): MonthResult {
   const month = plan.month;
   const n = getDaysInMonth(new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1, 1));
   const start = plan.startDate && plan.startDate.startsWith(month) ? plan.startDate : `${month}-01`;
@@ -105,19 +118,20 @@ export function computeMonth(plan: MonthPlan, movements: Movement[], today: stri
     });
   };
   const monthNum = Number(month.slice(5, 7));
-  const thisMonth = (l: PlanLine) => !l.month || l.month === monthNum; // lignes annuelles : seulement leur mois
+  const thisMonth = (l: PlanLine) => (!l.month || l.month === monthNum) && (!l.until || month <= l.until); // annuelles : leur mois ; date de fin
   const incomes = states(plan.incomes.filter(thisMonth), all.filter(m => m.type === 'income'));
   const fixed = states(plan.fixed.filter(thisMonth), all.filter(m => m.type === 'expense' && m.fixed));
   const live = (s: PlannedState[]) => s.filter(x => x.status !== 'before');
   const plannedIncome = live(incomes).reduce((a, x) => a + x.line.amount, 0);
   const plannedFixed = live(fixed).reduce((a, x) => a + x.line.amount, 0);
 
-  // Budget variable : par jour sur tout le mois, compté à partir du jour de départ
+  // Budget variable : l'enveloppe entière couvre la période du jour de début à la fin du mois.
+  // Pas de prorata : démarrer le 15 donne toute l'enveloppe pour les 17 jours restants.
   const variableBudget = Object.values(plan.budgets).reduce((a, b) => a + (b || 0), 0);
-  const baseDaily = variableBudget / n;
   const daysFromStart = n - startDay + 1;
-  const variableBudgetFromStart = baseDaily * daysFromStart;
-  const savingsPlanned = plannedIncome - plannedFixed - variableBudgetFromStart;
+  const variableBudgetFromStart = variableBudget;
+  const baseDaily = variableBudget / daysFromStart; // rythme de référence sur la période
+  const savingsPlanned = plannedIncome - plannedFixed - variableBudget;
 
   const variable = counted.filter(isVariable);
   const firstDay = Math.max(startDay, 1);
@@ -129,17 +143,17 @@ export function computeMonth(plan: MonthPlan, movements: Movement[], today: stri
   const offBudgetSpent = counted.filter(m => m.type === 'expense' && m.offBudget && !m.advance).reduce((a, m) => a + m.amount, 0);
   const advances = counted.filter(m => m.type === 'expense' && m.advance).reduce((a, m) => a + m.amount, 0);
 
-  const diff = baseDaily * elapsed - spentBefore;
+  // Budget du jour glissant : ce qui reste réellement de l'enveloppe ÷ jours restants (aujourd'hui compris).
+  // Un jour passé sans dépense n'est pas « consommé » : son argent se répartit sur les jours suivants.
   const remainingDays = Math.max(daysFromStart - elapsed, 1);
-  let bonus = Math.max(diff, 0);
-  const reduced = diff < 0;
-  const dailyBudget = reduced ? Math.max(0, (variableBudgetFromStart - spentBefore) / remainingDays) : baseDaily;
-  const overToday = Math.max(spentToday - dailyBudget, 0);
-  bonus = bonus - overToday - offBudgetSpent;
+  const dailyBudget = Math.max(0, (variableBudget - spentBefore) / remainingDays);
+  const reduced = dailyBudget < baseDaily - 0.005; // dépenses passées au-dessus du rythme
+  // Avance sur le rythme de référence (info) : ce qui n'a pas été dépensé des jours passés
+  const bonus = Math.max(baseDaily * elapsed - spentBefore, 0);
   const leftToday = dailyBudget - spentToday;
-  const overTotal = Math.max(variableSpent + offBudgetSpent - variableBudgetFromStart, 0);
-  const savingsNow = savingsPlanned - Math.max(overTotal, -bonus, 0);
-  bonus = Math.max(bonus, 0);
+  // Épargne : le hors budget du jour se prend sur l'épargne, le dépassement de l'enveloppe aussi
+  const overTotal = Math.max(variableSpent - variableBudget, 0);
+  const savingsNow = savingsPlanned - overTotal - offBudgetSpent;
 
   // Argent
   const startMoney = plan.startBalance - Object.values(plan.cardOutstanding).reduce((a, b) => a + (b || 0), 0);
@@ -160,15 +174,8 @@ export function computeMonth(plan: MonthPlan, movements: Movement[], today: stri
   const variableLeft = todayIndex > n ? 0 : (inMonth ? Math.max(leftToday, 0) : 0) + dailyBudget * futureDays;
   const projectedEnd = moneyNow + incomeUpcoming - fixedUpcoming - variableLeft;
 
-  const byCategory: MonthResult['byCategory'] = {};
-  for (const [id, b] of Object.entries(plan.budgets)) byCategory[id] = { spent: 0, budget: b || 0, strict: plan.strict.includes(id) };
-  // Montant d'une catégorie = toutes ses dépenses du mois (fixes et « hors budget du jour » comprises),
-  // sauf les avances (argent qui sera remboursé) ; même ensemble que le détail par sous-catégorie
-  for (const m of counted.filter(x => x.type === 'expense' && !x.advance)) {
-    if (!m.categoryId) continue;
-    byCategory[m.categoryId] ??= { spent: 0, budget: 0, strict: plan.strict.includes(m.categoryId) };
-    byCategory[m.categoryId].spent += m.amount;
-  }
+  const byCategory = splitByCategory(counted, plan.budgets, plan.strict);
+  const fixedSpent = sumOf(counted.filter(m => m.type === 'expense' && m.fixed && !m.advance));
 
   // Courbe : réel jusqu'à aujourd'hui, projection ensuite
   const series: DayPoint[] = [];
@@ -178,7 +185,7 @@ export function computeMonth(plan: MonthPlan, movements: Movement[], today: stri
     const ds = dateInMonth(month, d);
     if (d <= lastReal) {
       for (const m of counted) if (m.date === ds) money += m.type === 'income' ? m.amount : -m.amount;
-      series.push({ date: ds, money: r2(money), projected: false, bank: 0 });
+      series.push({ date: ds, money: r2(money), projected: false });
     } else {
       for (const x of incomes) if (x.status === 'upcoming' && x.date === ds) money += x.line.amount;
       for (const x of fixed) if (x.status === 'upcoming' && x.date === ds) money -= x.line.amount;
@@ -189,7 +196,7 @@ export function computeMonth(plan: MonthPlan, movements: Movement[], today: stri
         if (inMonth) money -= Math.max(leftToday, 0);
       }
       money -= dailyBudget;
-      series.push({ date: ds, money: r2(money), projected: true, bank: 0 });
+      series.push({ date: ds, money: r2(money), projected: true });
     }
   }
 
@@ -202,44 +209,8 @@ export function computeMonth(plan: MonthPlan, movements: Movement[], today: stri
     return true;
   });
 
-  // Compte bancaire : les achats faits avec une carte à débit différé n'en sortent qu'au jour du débit
-  const deferred = new Map(cards.filter(c => c.deferred).map(c => [c.id, c]));
-  const hitsBank = (m: Movement) => !(m.type === 'expense' && m.cardId && deferred.has(m.cardId));
-  const nextDebit = plan.cardNextDebit ?? plan.cardOutstanding;
-  const cardDebits = [...deferred.values()].flatMap(c => {
-    const amount = nextDebit[c.id] ?? 0;
-    if (!amount || !c.debitDay) return [];
-    const date = dateInMonth(month, c.debitDay === 'last' ? n : c.debitDay);
-    return date >= start ? [{ cardId: c.id, date, amount }] : [];
-  });
-  const defaultDeferred = cards[0]?.deferred ?? false; // dépenses courantes prévues payées avec la 1re carte
-  let bank = plan.startBalance;
-  let bankNow = bank;
-  let bankLow: { date: string; amount: number } | null = null;
-  for (let i = 0; i < series.length; i++) {
-    const p = series[i];
-    if (!p.projected) {
-      for (const m of counted) if (m.date === p.date && hitsBank(m)) bank += m.type === 'income' ? m.amount : -m.amount;
-    } else {
-      if (series[i - 1] && !series[i - 1].projected || i === 0) {
-        for (const x of [...incomes, ...fixed]) if (x.status === 'late') bank += (incomes.includes(x) ? 1 : -1) * x.line.amount;
-        if (inMonth && !defaultDeferred) bank -= Math.max(leftToday, 0);
-      }
-      for (const x of incomes) if (x.status === 'upcoming' && x.date === p.date) { bank += x.line.amount; p.label = x.line.title || 'Recette'; }
-      for (const x of fixed) if (x.status === 'upcoming' && x.date === p.date) bank -= x.line.amount;
-      if (!defaultDeferred) bank -= dailyBudget;
-    }
-    for (const d of cardDebits) if (d.date === p.date) bank -= d.amount;
-    p.bank = r2(bank);
-    if (!p.projected) bankNow = p.bank;
-    if (p.date >= today && (!bankLow || p.bank < bankLow.amount)) bankLow = { date: p.date, amount: p.bank };
-  }
-  const limit = -(plan.overdraft ?? 0);
-  const overdraftFrom = series.find(p => p.date >= today && p.bank < limit)?.date ?? null;
-  const overdraftGap = bankLow && plan.overdraft != null ? Math.max(0, -(bankLow.amount + plan.overdraft)) : bankLow && bankLow.amount < 0 && !plan.overdraft ? -bankLow.amount : 0;
-
   return {
-    bankNow: r2(bankNow), bankLow, overdraftGap: r2(overdraftGap), overdraftFrom, openAdvances, cardDebits,
+    openAdvances,
     daysInMonth: n, startDate: start, todayIndex, variableBudget: r2(variableBudget), variableBudgetFromStart: r2(variableBudgetFromStart),
     plannedIncome: r2(plannedIncome), plannedFixed: r2(plannedFixed), savingsPlanned: r2(savingsPlanned), savingsNow: r2(savingsNow),
     baseDaily: r2(baseDaily), dailyBudget: r2(dailyBudget), reduced, spentToday: r2(spentToday), leftToday: r2(leftToday), bonus: r2(bonus),
@@ -248,7 +219,7 @@ export function computeMonth(plan: MonthPlan, movements: Movement[], today: stri
     expenseSoFarByKind: Object.fromEntries(Object.entries(expenseSoFarByKind).map(([k, v]) => [k, r2(v)])) as MonthResult['expenseSoFarByKind'],
     incomeUpcoming: r2(incomeUpcoming), fixedUpcoming: r2(fixedUpcoming), variableLeft: r2(variableLeft),
     late: [...incomes, ...fixed].filter(x => x.status === 'late'),
-    startMoney: r2(startMoney), moneyNow: r2(moneyNow), projectedEnd: r2(projectedEnd), byCategory, series,
+    startMoney: r2(startMoney), moneyNow: r2(moneyNow), projectedEnd: r2(projectedEnd), byCategory, fixedSpent: r2(fixedSpent), series,
   };
 }
 

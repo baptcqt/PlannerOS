@@ -267,7 +267,8 @@ export function TaskModal() {
 
   // Conseil de durée basé sur le temps réellement passé en mode Focus
   const estimation = getEstimationStats(tasks);
-  const suggestedDuration = isSignificant(estimation)
+  // Fonctionnalité 2.0 : masquée tant qu'elle n'est pas activée dans les Réglages
+  const suggestedDuration = settings.labsEnabled && isSignificant(estimation)
     ? suggestDuration(taskDraft.durationMinutes, estimation.ratio)
     : null;
 

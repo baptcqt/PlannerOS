@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { addDays, format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
-import { Trash2 } from 'lucide-react';
+import { Trash2, Camera, ImagePlus, X } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 import { useSportStore } from '@/sport/useSportStore';
 import { useHaptics } from '@/hooks/useHaptics';
@@ -12,6 +12,8 @@ import { generateId, toLocalDateStr } from '@/lib/dateUtils';
 import type { HevyWorkout } from '@/sport/hevy';
 import { SPORT_TYPES, sportMeta, type SportType } from '@/sport/icons';
 import { BottomSheet } from './BottomSheet';
+import { ExactDuration } from '@/components/common/ExactDuration';
+import { addPhoto, usePhotoSrc } from '@/lib/photos';
 
 const DURATIONS = [20, 30, 45, 60, 90, 120];
 /** Sports où la distance a un sens */
@@ -39,6 +41,9 @@ export function ActivitySheet() {
   const [note, setNote] = useState('');
   /** Titre libre ; vide = nom du sport */
   const [title, setTitle] = useState('');
+  /** Photos (références « photo:<id> ») : elles apparaissent dans les Souvenirs */
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [adding, setAdding] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   // À l'ouverture : l'activité à modifier, sinon le sport prévu aujourd'hui et l'heure actuelle
@@ -56,6 +61,7 @@ export function ActivitySheet() {
       setKcal(w.garmin?.calories ? String(w.garmin.calories) : '');
       setNote(w.description ?? '');
       setTitle(w.title !== sportMeta(w.manual?.type).title ? w.title : '');
+      setPhotos((w.media ?? []).map(m => m.url));
     } else {
       const now = new Date();
       setType(days[String(now.getDay())] ?? 'street');
@@ -64,7 +70,7 @@ export function ActivitySheet() {
       const start = Math.max(0, Math.floor((now.getHours() * 60 + now.getMinutes() - 60) / 15) * 15);
       setTime(`${pad(Math.floor(start / 60))}:${pad(start % 60)}`);
       setMinutes(60);
-      setKm(''); setKcal(''); setNote(''); setTitle('');
+      setKm(''); setKcal(''); setNote(''); setTitle(''); setPhotos([]);
     }
   }, [form]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -98,6 +104,7 @@ export function ActivitySheet() {
       updated_at: new Date().toISOString(),
       exercises: [],
       manual: { type },
+      ...(photos.length ? { media: photos.map(url => ({ type: 'image', url })) } : {}),
       ...(distM || cal ? {
         garmin: {
           type: GARMIN_TYPE[type] ?? 'other', distance: distM || null, duration: minutes * 60, movingDuration: null,
@@ -185,7 +192,7 @@ export function ActivitySheet() {
               </button>
             ))}
           </div>
-          {!DURATIONS.includes(minutes) && <p className="mt-1.5 text-xs" style={{ color: 'var(--text-secondary)' }}>{minutes >= 60 ? `${Math.floor(minutes / 60)} h ${pad(minutes % 60)}` : `${minutes} min`}</p>}
+          <ExactDuration minutes={minutes} accent={accent} onChange={setMinutes} />
         </div>
 
         <div className="grid grid-cols-2 gap-2">
@@ -209,6 +216,37 @@ export function ActivitySheet() {
             className="w-full resize-none rounded-xl px-3 py-2.5 text-sm outline-none" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
         </label>
 
+        {/* Photos : depuis la photothèque ou l'appareil photo */}
+        <div>
+          <span className={`block ${label}`} style={{ color: 'var(--text-secondary)' }}>Photos</span>
+          <div className="flex flex-wrap gap-2">
+            {photos.map(ref => (
+              <div key={ref} className="relative h-20 w-20">
+                <PhotoTile src={ref} />
+                <button type="button" aria-label="Retirer la photo" onClick={() => setPhotos(p => p.filter(x => x !== ref))}
+                  className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/80">
+                  <X size={13} color="#FFFFFF" />
+                </button>
+              </div>
+            ))}
+            {[['Photothèque', ImagePlus, false], ['Prendre', Camera, true]].map(([l, Icon, cam]) => (
+              <label key={String(l)} className="flex h-20 w-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-semibold"
+                style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)', opacity: adding ? 0.5 : 1 }}>
+                {(() => { const I = Icon as typeof Camera; return <I size={20} color={accent} />; })()}
+                {String(l)}
+                <input type="file" accept="image/*" className="hidden" {...(cam ? { capture: 'environment' as const } : { multiple: true })}
+                  onChange={async e => {
+                    const files = [...(e.target.files ?? [])];
+                    e.target.value = '';
+                    if (!files.length) return;
+                    setAdding(true);
+                    try { for (const f of files) { const ref = await addPhoto(f); setPhotos(p => [...p, ref]); } } finally { setAdding(false); }
+                  }} />
+              </label>
+            ))}
+          </div>
+        </div>
+
         <button type="button" onClick={save} disabled={future}
           className="w-full rounded-2xl py-3.5 text-[15px] font-bold disabled:opacity-40" style={{ backgroundColor: accent, color: '#FFFFFF' }}>
           {form?.w ? 'Enregistrer' : "Ajouter l'activité"}
@@ -222,4 +260,9 @@ export function ActivitySheet() {
       </div>
     </BottomSheet>
   );
+}
+
+function PhotoTile({ src }: { src: string }) {
+  const url = usePhotoSrc(src);
+  return url ? <img src={url} alt="" className="h-full w-full rounded-xl object-cover" /> : <div className="h-full w-full rounded-xl" style={{ backgroundColor: 'var(--bg-secondary)' }} />;
 }

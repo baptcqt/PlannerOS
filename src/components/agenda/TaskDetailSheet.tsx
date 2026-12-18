@@ -546,7 +546,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
               )}
 
               {/* Découpage en petites étapes */}
-              <motion.button
+              {settings.labsEnabled && (<motion.button
                 type="button"
                 whileTap={{ scale: 0.98 }}
                 disabled={splitting}
@@ -558,7 +558,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                 <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
                   {splitting ? 'Découpage…' : liveTask.subtasks.length > 0 ? 'Refaire les étapes' : 'Découper en petites étapes'}
                 </span>
-              </motion.button>
+              </motion.button>)}
               {splitNote && (
                 <p className="mt-2 text-xs leading-snug" style={{ color: 'var(--text-secondary)' }}>
                   {splitNote}

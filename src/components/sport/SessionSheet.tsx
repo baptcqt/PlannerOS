@@ -1,4 +1,5 @@
 // Feuille (A) d'une séance : détail façon Hevy si elle est faite, sinon invitation à la planifier.
+import { usePhotoSrc } from '@/lib/photos';
 import { useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -172,18 +173,7 @@ function WorkoutDetail({ w, accent, onExercise }: { w: HevyWorkout; accent: stri
       ]} />
 
       {/* Photos et vidéos de la séance (ajoutées dans Hevy) */}
-      {!!w.media?.length && (
-        <div className={`no-scrollbar mt-6 flex gap-2 overflow-x-auto scroll-touch ${w.media.length > 1 ? '-mx-5 px-5' : ''}`}>
-          {w.media.map(m => (
-            <div key={m.url} className="flex-shrink-0 overflow-hidden rounded-2xl"
-              style={{ width: w.media!.length > 1 ? '80%' : '100%', backgroundColor: 'var(--bg-secondary)' }}>
-              {m.type === 'video'
-                ? <video src={m.url} poster={m.thumbnail_url ?? undefined} controls playsInline preload="none" className="max-h-[420px] w-full object-cover" />
-                : <img src={m.url} alt="" loading="lazy" className="max-h-[420px] w-full object-cover" />}
-            </div>
-          ))}
-        </div>
-      )}
+      <SessionMedia w={w} />
 
       {w.watch && <WatchBlocks g={w.watch} />}
 
@@ -298,6 +288,29 @@ function GarminDetail({ w, accent }: { w: HevyWorkout; accent: string }) {
   );
 }
 
+/** Photos et vidéos d'une séance (Hevy, ou ajoutées avec l'activité : références « photo: ») */
+function SessionMedia({ w }: { w: HevyWorkout }) {
+  if (!w.media?.length) return null;
+  const many = w.media.length > 1;
+  return (
+    <div className={`no-scrollbar mt-6 flex gap-2 overflow-x-auto scroll-touch ${many ? '-mx-5 px-5' : ''}`}>
+      {w.media.map(m => (
+        <div key={m.url} className="flex-shrink-0 overflow-hidden rounded-2xl"
+          style={{ width: many ? '80%' : '100%', backgroundColor: 'var(--bg-secondary)' }}>
+          {m.type === 'video'
+            ? <video src={m.url} poster={m.thumbnail_url ?? undefined} controls playsInline preload="none" className="max-h-[420px] w-full object-cover" />
+            : <SessionPhoto url={m.url} />}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function SessionPhoto({ url }: { url: string }) {
+  const src = usePhotoSrc(url, true);
+  return src ? <img src={src} alt="" loading="lazy" className="max-h-[420px] w-full object-cover" /> : <div className="aspect-[4/3] w-full" />;
+}
+
 /** Activité ajoutée à la main : résumé, note, et bouton pour la modifier */
 function ManualDetail({ w, accent, onClose }: { w: HevyWorkout; accent: string; onClose: () => void }) {
   const openForm = useSportStore(s => s.openActivityForm);
@@ -311,6 +324,7 @@ function ManualDetail({ w, accent, onClose }: { w: HevyWorkout; accent: string; 
         ...cell(km, Route, 'Distance', `${km.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} km`),
         ...cell(g?.calories, Flame, 'Calories', `${g?.calories ?? 0} kcal`),
       ]} />
+      <SessionMedia w={w} />
       <button type="button" onClick={() => { onClose(); openForm(w); }}
         className="mt-6 flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[15px] font-semibold"
         style={{ backgroundColor: 'var(--bg-secondary)', color: accent }}>

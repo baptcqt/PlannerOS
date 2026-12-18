@@ -3,7 +3,8 @@
 import { primeKeyboard } from '@/lib/keyboard';
 import { create } from 'zustand';
 import { generateId } from '@/lib/dateUtils';
-import type { Card, Category, MonthPlan, Movement, SyncItem } from './types';
+import type { Account, Card, Category, MonthPlan, Movement, SyncItem } from './types';
+import { cardsFromAccounts } from './accounts';
 import { DEFAULT_CATEGORIES, MERCHANT_PRESETS } from './defaults';
 
 const LS_KEY = 'planneros:budget';
@@ -35,9 +36,16 @@ interface BudgetState extends Persisted {
   deleteMovement: (id: string) => void;
   saveCategories: (cats: Category[]) => void;
   saveCards: (cards: Card[]) => void;
+  saveAccounts: (accounts: Account[]) => void;
   savePlan: (plan: MonthPlan) => void;
   rememberMerchant: (title: string, categoryId: string, subcategory?: string | null) => void;
   sync: (code: string) => Promise<void>;
+  /**
+   * Efface tout le budget (opérations, comptes et cartes, plans, catégories, commerçants appris).
+   * Avec la synchro : chaque élément devient « supprimé » (et sera envoyé), pour que les autres
+   * appareils et le serveur s'effacent aussi au lieu de tout renvoyer. Sans synchro : stockage vidé.
+   */
+  resetAll: (synced: boolean) => void;
 }
 
 const persist = (s: Pick<BudgetState, 'items' | 'dirty' | 'lastSync'>) => save({ items: s.items, dirty: s.dirty, lastSync: s.lastSync });
@@ -74,6 +82,7 @@ export const useBudgetStore = create<BudgetState>((set, get) => ({
   deleteMovement: (id) => get().remove(`mv:${id}`),
   saveCategories: (cats) => get().put('cfg:categories', cats),
   saveCards: (cards) => get().put('cfg:cards', cards),
+  saveAccounts: (accounts) => get().put('cfg:accounts', accounts),
   savePlan: (plan) => get().put(`plan:${plan.month}`, plan),
   rememberMerchant: (title, categoryId, subcategory) => {
     const k = merchantKey(title);
@@ -81,6 +90,19 @@ export const useBudgetStore = create<BudgetState>((set, get) => ({
     const map = { ...(get().items['cfg:merchants']?.data as Record<string, [string, string | null]> | undefined) };
     map[k] = [categoryId, subcategory ?? null];
     get().put('cfg:merchants', map);
+  },
+
+  resetAll: (synced) => {
+    const now = Date.now();
+    const keys = Object.keys(get().items);
+    const items: Items = synced ? Object.fromEntries(keys.map(k => [k, { updatedAt: now, deleted: true }])) : {};
+    const dirty = synced ? keys : [];
+    const lastSync = synced ? get().lastSync : null;
+    set({ items, dirty, lastSync, editor: null, syncError: null });
+    persist({ items, dirty, lastSync });
+    try {
+      for (const k of Object.keys(localStorage)) if (UI_KEYS.test(k)) localStorage.removeItem(k);
+    } catch { /* stockage indisponible */ }
   },
 
   sync: async (code) => {
@@ -113,6 +135,9 @@ export const useBudgetStore = create<BudgetState>((set, get) => ({
   },
 }));
 
+/** Préférences d'affichage du Budget gardées à part (vue, replis, calendrier, assistant déjà ouvert…) */
+const UI_KEYS = /^planneros:budget-(wizard:|view$|folded$|cal-open$|hide-amounts$)/;
+
 export function merchantKey(title: string) {
   return title.trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 40);
 }
@@ -142,6 +167,9 @@ export function selectCategories(items: Items): Category[] {
 }
 
 export function selectCards(items: Items): Card[] {
+  // Depuis la v2, les cartes sont des comptes (avec leur jour de débit)
+  const acc = items['cfg:accounts'];
+  if (acc && !acc.deleted && Array.isArray(acc.data)) return cardsFromAccounts(acc.data as Account[]);
   const v = items['cfg:cards'];
   return v && !v.deleted && Array.isArray(v.data) ? (v.data as Card[]) : [];
 }

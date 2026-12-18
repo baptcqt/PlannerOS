@@ -9,6 +9,7 @@ import { fr } from 'date-fns/locale';
 import { formatMinutes, workoutDate, workoutStats, type HevyWorkout } from '@/sport/hevy';
 import { inferType } from '@/sport/plan';
 import { sportMeta } from '@/sport/icons';
+import { usePhotoSrc } from '@/lib/photos';
 
 export interface Memory { w: HevyWorkout; url: string; thumb: string; video: boolean; date: string }
 
@@ -29,6 +30,7 @@ export function memoriesOf(units: HevyWorkout[]): Memory[] {
 
 /** Photo de séance avec ses chiffres en surimpression (durée, volume, séries) */
 function MemoryCard({ m, accent, onOpenWorkout }: { m: Memory; accent: string; onOpenWorkout: (w: HevyWorkout) => void }) {
+  const src = usePhotoSrc(m.url, true);
   const st = workoutStats(m.w);
   const meta = sportMeta(inferType(m.w));
   const cells = [
@@ -50,7 +52,7 @@ function MemoryCard({ m, accent, onOpenWorkout }: { m: Memory; accent: string; o
       <button type="button" onClick={() => onOpenWorkout(m.w)} className="relative block w-full overflow-hidden rounded-3xl bg-white/5" aria-label="Voir la séance">
         {m.video
           ? <video src={m.url} poster={m.thumb} controls playsInline preload="none" className="aspect-square w-full object-cover" onClick={e => e.stopPropagation()} />
-          : <img src={m.url} alt="" loading="lazy" className="aspect-square w-full object-cover" />}
+          : src ? <img src={src} alt="" loading="lazy" className="aspect-square w-full object-cover" /> : <div className="aspect-square w-full" />}
         {/* Chiffres de la séance, sur un léger dégradé pour rester lisibles */}
         <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-around px-4 pb-10 pt-5"
           style={{ background: 'linear-gradient(rgba(0,0,0,0.55), transparent)' }}>
@@ -105,9 +107,11 @@ export function MemoryViewer({ memories, startUrl, accent, onClose, onOpenWorkou
 
 /** Vignette d'une photo avec le numéro du jour par-dessus */
 export function MemoryThumb({ m, count, accent, className, onClick }: { m: Memory; count?: number; accent: string; className?: string; onClick: () => void }) {
+  void accent;
+  const src = usePhotoSrc(m.thumb);
   return (
     <button type="button" onClick={onClick} className={`relative overflow-hidden ${className ?? ''}`} aria-label={`Souvenir du ${format(parseISO(m.date), 'd MMMM', { locale: fr })}`}>
-      <img src={m.thumb} alt="" loading="lazy" className="h-full w-full object-cover" />
+      {src && <img src={src} alt="" loading="lazy" className="h-full w-full object-cover" />}
       {/* Numéro du jour en blanc sur un voile sombre : lisible quelle que soit la photo */}
       <span className="absolute inset-0 flex items-center justify-center bg-black/30 text-sm font-bold tabular-nums text-white"
         style={{ textShadow: '0 1px 2px rgba(0,0,0,0.8)' }}>
@@ -134,7 +138,7 @@ export function MemoriesGrid({ memories, accent, onOpen }: { memories: Memory[];
   if (!memories.length) {
     return (
       <p className="rounded-2xl p-4 text-sm leading-relaxed" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}>
-        Pas encore de photo. Ajoute une photo à ta séance dans Hevy : elle apparaîtra ici et dans le calendrier.
+        Pas encore de photo. Ajoute une photo à une séance (dans Hevy, ou avec « Ajouter une activité ») : elle apparaîtra ici et dans le calendrier.
       </p>
     );
   }

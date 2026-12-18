@@ -19,7 +19,7 @@ export function BudgetSettingsSheet({ open, onClose }: { open: boolean; onClose:
   const [view, setView] = useState<View>({ kind: 'home' });
   const close = () => { setView({ kind: 'home' }); onClose(); };
 
-  const title = view.kind === 'home' ? 'Réglages du budget' : view.kind === 'card' ? 'Carte' : 'Catégorie';
+  const title = view.kind === 'home' ? 'Catégories' : view.kind === 'card' ? 'Carte' : 'Catégorie';
   const header = (
     <div className="flex items-center gap-2 px-4 pb-2">
       {view.kind !== 'home' && (
@@ -36,16 +36,7 @@ export function BudgetSettingsSheet({ open, onClose }: { open: boolean; onClose:
       <div className="px-4 pb-10 pt-1">
         {view.kind === 'home' && (
           <div className="space-y-5">
-            <Section label="Mes cartes">
-              {cards.map((card, i) => (
-                <Row key={card.id} first={i === 0} onClick={() => setView({ kind: 'card', card })}
-                  icon={<CreditCard size={18} color={accent} />} label={card.name}
-                  detail={card.deferred ? `Différé · débit ${card.debitDay === 'last' ? 'le dernier jour' : `le ${card.debitDay ?? '?'}`}` : 'Débit immédiat'} />
-              ))}
-              <Row first={cards.length === 0} onClick={() => setView({ kind: 'card', card: { id: generateId(), name: '', deferred: false } })}
-                icon={<Plus size={18} color={accent} />} label="Ajouter une carte" accent={accent} />
-            </Section>
-
+            {/* Les cartes sont maintenant des comptes (Paramètres › Budget › Comptes et cartes) */}
             {(['expense', 'income'] as const).map(kind => (
               <Section key={kind} label={kind === 'expense' ? 'Catégories de dépenses' : 'Catégories de recettes'}>
                 {categories.filter(c => c.kind === kind).map((c, i) => {
@@ -195,6 +186,7 @@ function CategoryEditor({ cat, accent, onSave }: { cat: Category; accent: string
         style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
         {hidden ? <EyeOff size={18} /> : <Eye size={18} />} {hidden ? 'Masquée (touche pour l’afficher)' : 'Visible dans la saisie'}
       </button>
+      {hidden && <p className="px-1 text-[12px] leading-snug" style={{ color: 'var(--text-secondary)' }}>Masquée : elle ne s'affiche plus à la saisie ni dans l'assistant, et son budget ne compte plus. Ses dépenses passées restent dans Budget et Stats.</p>}
       <button type="button" disabled={!name.trim()} onClick={() => onSave({ ...cat, name: name.trim(), icon, color, subcategories: subs, hidden })}
         className="w-full rounded-2xl py-3.5 text-[16px] font-bold text-white disabled:opacity-40" style={{ backgroundColor: accent }}>Enregistrer</button>
     </div>

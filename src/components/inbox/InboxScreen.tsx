@@ -1,13 +1,14 @@
 // Boîte de réception – tâches non planifiées (capture déstructurée)
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Inbox, Plus, Calendar, Check, Trash2, BarChart3, CornerDownLeft } from 'lucide-react';
+import { Inbox, Plus, Calendar, Check, Trash2, BarChart3, CornerDownLeft, Pencil } from 'lucide-react';
 import type { TaskItem, TaskTemplate } from '@/types';
 import { draftFromTemplate, templateStats } from '@/lib/templates';
 import { guessIcon } from '@/lib/nlp';
 import { TemplateSheet } from './TemplateSheet';
 import { SwipeToDeleteRow } from './SwipeToDeleteRow';
 import { ProjectSection } from './ProjectSection';
+import { playCompletionSound } from '@/lib/audio';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
@@ -15,9 +16,10 @@ import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { formatDuration, minutesToTime, toLocalDateStr, generateId } from '@/lib/dateUtils';
 
 export function InboxScreen() {
-  const { tasks, settings, openCreateModal, openEditModal, selectedDate, deleteTasks, restoreTasks, addTask, setModalStep, updateSettings } = useAppStore(
+  const { tasks, settings, openCreateModal, openEditModal, selectedDate, deleteTasks, restoreTasks, addTask, setModalStep, updateSettings, toggleTaskComplete } = useAppStore(
     useShallow(state => ({
       addTask: state.addTask,
+      toggleTaskComplete: state.toggleTaskComplete,
       setModalStep: state.setModalStep,
       updateSettings: state.updateSettings,
       tasks: state.tasks,
@@ -29,14 +31,24 @@ export function InboxScreen() {
       restoreTasks: state.restoreTasks,
     }))
   );
-  const { vibrateMedium, vibrateLight } = useHaptics();
+  const { vibrateMedium, vibrateLight, vibrateSuccess } = useHaptics();
 
   // Ordre stable (une tâche restaurée reprend sa place)
   const inboxTasks = tasks.filter(t => t.date === null).sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
 
   const categories = settings.categories ?? [];
   // Toutes les tâches à planifier en haut (celles d'une catégorie apparaissent aussi dans sa section)
-  const freeTasks = inboxTasks;
+  const freeTasks = inboxTasks.filter(t => !t.completed);
+  // Tâches de la boîte cochées : rangées en bas (on peut les décocher)
+  const doneInbox = inboxTasks.filter(t => t.completed).sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+  const [showDone, setShowDone] = useState(false);
+  const completeInbox = async (t: TaskItem) => {
+    if (!t.completed) {
+      vibrateSuccess();
+      if (settings.soundEnabled) playCompletionSound(settings.soundPreset);
+    } else vibrateLight();
+    await toggleTaskComplete(t.id, toLocalDateStr());
+  };
   const today = toLocalDateStr();
   const sections = categories.map(cat => {
     const mine = tasks.filter(t => t.categoryId === cat.id && t.recurrence === 'none' && t.source === 'user');
@@ -208,15 +220,30 @@ export function InboxScreen() {
                           )}
                         </AnimatePresence>
 
+                        {/* Cocher directement : la boîte sert aussi de liste de tâches sans agenda */}
+                        {!selecting && (
+                          <motion.button
+                            type="button"
+                            whileTap={{ scale: 0.85 }}
+                            onClick={e => { e.stopPropagation(); if (openId) { setOpenId(null); return; } void completeInbox(task); }}
+                            className="-ml-1 flex h-10 w-10 flex-shrink-0 items-center justify-center"
+                            aria-label={task.completed ? 'Marquer comme non faite' : 'Marquer comme faite'}
+                          >
+                            <span className="flex h-6 w-6 items-center justify-center rounded-full border-2"
+                              style={{ borderColor: task.color, backgroundColor: task.completed ? task.color : 'transparent' }}>
+                              {task.completed && <Check size={13} color="#FFFFFF" strokeWidth={3} />}
+                            </span>
+                          </motion.button>
+                        )}
                         <div
-                          className={`flex flex-shrink-0 items-center justify-center rounded-full ${compact ? 'h-9 w-9' : 'h-11 w-11'}`}
-                          style={{ backgroundColor: `${task.color}25` }}
+                          className={`flex flex-shrink-0 items-center justify-center rounded-full ${compact ? 'h-8 w-8' : 'h-10 w-10'}`}
+                          style={{ backgroundColor: `${task.color}25`, opacity: task.completed ? 0.5 : 1 }}
                         >
-                          <DynamicIcon name={task.icon} size={20} color={task.color} />
+                          <DynamicIcon name={task.icon} size={compact ? 16 : 19} color={task.color} />
                         </div>
 
-                        <div className="flex-1 overflow-hidden">
-                          <span className="block text-[15px] font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                        <div className="flex-1 overflow-hidden" style={{ opacity: task.completed ? 0.55 : 1 }}>
+                          <span className="block text-[15px] font-semibold truncate" style={{ color: 'var(--text-primary)', textDecoration: task.completed ? 'line-through' : 'none' }}>
                             {task.title}
                           </span>
                           <span className="block text-xs mt-0.5 truncate" style={{ color: 'var(--text-secondary)' }}>
@@ -225,7 +252,7 @@ export function InboxScreen() {
                           </span>
                         </div>
 
-                        {!selecting && (
+                        {!selecting && !task.completed && (
                           <motion.button
                             type="button"
                             whileTap={{ scale: 0.9 }}
@@ -234,16 +261,12 @@ export function InboxScreen() {
                               if (openId) { setOpenId(null); return; }
                               handleScheduleTask(task.id);
                             }}
-                            className={`flex flex-shrink-0 items-center justify-center gap-1.5 rounded-full min-h-[40px] ${compact ? 'w-10' : 'px-3.5 py-2'}`}
+                            className="flex w-10 flex-shrink-0 items-center justify-center rounded-full min-h-[40px]"
                             style={{ backgroundColor: `${settings.accentColor}22` }}
                             aria-label="Planifier"
                           >
-                            <Calendar size={compact ? 16 : 14} style={{ color: settings.accentColor }} />
-                            {!compact && (
-                              <span className="text-xs font-semibold" style={{ color: settings.accentColor }}>
-                                Planifier
-                              </span>
-                            )}
+                            {/* Icône seule : plus de place pour le nom de la tâche */}
+                            <Calendar size={16} style={{ color: settings.accentColor }} />
                           </motion.button>
                         )}
                       </div>
@@ -356,6 +379,17 @@ export function InboxScreen() {
               </motion.button>
               )}
 
+              {/* Tâches cochées de la boîte (repliées) */}
+              {!selecting && doneInbox.length > 0 && (
+                <div>
+                  <button type="button" onClick={() => setShowDone(v => !v)} className="px-1 pt-1 text-xs font-semibold"
+                    style={{ color: 'var(--text-secondary)' }} aria-expanded={showDone}>
+                    {showDone ? '▾' : '▸'} Faites · {doneInbox.length}
+                  </button>
+                  {showDone && <div className="mt-2 space-y-2">{doneInbox.slice(0, 30).map(t => row(t, true))}</div>}
+                </div>
+              )}
+
               {/* Modèles : toucher = planifier ; le bouton à droite ouvre la fiche (modifier, statistiques) */}
               {!selecting && (
                 <>
@@ -393,10 +427,16 @@ export function InboxScreen() {
                                 className="rounded-xl px-2.5 py-2 text-xs font-bold text-white" style={{ backgroundColor: '#E5484D' }}>Supprimer</button>
                             </div>
                           ) : (
+                            <div className="flex flex-shrink-0 gap-1.5">
+                            <button type="button" onClick={() => setOpenTpl(tpl)} aria-label={`Modifier le modèle ${tpl.title}`}
+                              className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                              <Pencil size={15} style={{ color: 'var(--text-secondary)' }} />
+                            </button>
                             <button type="button" onClick={() => setTplConfirm(tpl.id)} aria-label={`Supprimer le modèle ${tpl.title}`}
                               className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
                               <Trash2 size={16} color="#F27979" />
                             </button>
+                            </div>
                           )
                         ) : (
                           <button type="button" onClick={() => setOpenTpl(tpl)} aria-label={`Fiche du modèle ${tpl.title}`}

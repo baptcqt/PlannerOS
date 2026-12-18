@@ -1,4 +1,5 @@
 // Store global Zustand – gestion d'état de l'application
+import { recoverFocusLogs, republishFocusLogs, useFocusTotals, type FocusLog } from '@/lib/focusLogs';
 import { getOverride } from '@/lib/prefs';
 import { create } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
@@ -82,7 +83,7 @@ interface AppState {
   // Actions paramètres
   loadSettings: () => Promise<void>;
   updateSettings: (updates: Partial<AppSettings>) => Promise<void>;
-  exportData: () => void;
+  exportData: () => Promise<void>;
   importData: (json: string) => Promise<void>;
   resetData: () => Promise<void>;
 
@@ -94,6 +95,9 @@ export interface Celebration {
   id: number;
   title: string;
   aheadMinutes: number;
+  /** Tâche finie en avance (pour proposer de rapprocher la suite) */
+  taskId?: string;
+  date?: string;
 }
 
 export interface SyncStatus {
@@ -289,7 +293,7 @@ export const useAppStore = create<AppState>()(
         plannedEnd.setHours(h ?? 0, (m ?? 0) + task.durationMinutes, 0, 0);
         const aheadMinutes = Math.round((plannedEnd.getTime() - Date.now()) / 60_000);
         if (aheadMinutes >= 5) {
-          set({ celebration: { id: Date.now(), title: task.title, aheadMinutes } });
+          set({ celebration: { id: Date.now(), title: task.title, aheadMinutes, taskId: baseId, date } });
         }
       }
 
@@ -521,10 +525,11 @@ export const useAppStore = create<AppState>()(
       document.documentElement.style.setProperty('--accent-color', newSettings.accentColor);
     },
 
-    exportData: () => {
+    exportData: async () => {
       const { tasks, settings } = get();
+      const focusLogs = await db.focusLogs.toArray();
       // La clé API n'est pas exportée : le fichier peut être partagé sans risque
-      const data = { tasks, settings: { ...settings, apiKey: '', syncCode: null }, exportedAt: new Date().toISOString() };
+      const data = { tasks, settings: { ...settings, apiKey: '', syncCode: null }, focusLogs, exportedAt: new Date().toISOString() };
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -535,7 +540,12 @@ export const useAppStore = create<AppState>()(
     },
 
     importData: async (json) => {
-      const data = JSON.parse(json) as { tasks?: TaskItem[]; settings?: AppSettings };
+      const data = JSON.parse(json) as { tasks?: TaskItem[]; settings?: AppSettings; focusLogs?: FocusLog[] };
+      // Journal Focus : restauré s'il est dans le fichier, sinon vidé (ancienne sauvegarde)
+      await db.focusLogs.clear();
+      if (Array.isArray(data.focusLogs) && data.focusLogs.length) await db.focusLogs.bulkPut(data.focusLogs);
+      await republishFocusLogs();
+      await useFocusTotals.getState().refresh();
       if (data.tasks && Array.isArray(data.tasks)) {
         await db.tasks.clear();
         await db.tasks.bulkAdd(data.tasks);
@@ -560,6 +570,9 @@ export const useAppStore = create<AppState>()(
     resetData: async () => {
       await db.tasks.clear();
       await db.deletions.clear();
+      await db.focusLogs.clear();
+      await republishFocusLogs();
+      await useFocusTotals.getState().refresh();
       // La réinitialisation arrête aussi la synchro sur cet appareil (sans
       // effacer les tâches des autres appareils)
       try {
@@ -576,6 +589,8 @@ export const useAppStore = create<AppState>()(
 
     initialize: async () => {
       await initDemoData();
+      // Sessions Focus restées ouvertes (app fermée ou rechargée) : on les clôt
+      await recoverFocusLogs().catch(() => { /* journal indisponible : on continue */ });
       await get().loadTasks();
       await get().loadSettings();
 

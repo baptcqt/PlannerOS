@@ -11,6 +11,7 @@ import { playFocusEndSound } from '@/lib/audio';
 import { toLocalDateStr, timeToMinutes, minutesToTime, getTasksForDate } from '@/lib/dateUtils';
 import { getEstimationStats, isSignificant, formatRatio } from '@/lib/estimation';
 import { useHaptics } from '@/hooks/useHaptics';
+import { closeFocusLog, heartbeatFocusLog, pauseFocusLog, resumeFocusLog, startFocusLog } from '@/lib/focusLogs';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 
 type FocusPhase = 'choose' | 'breathing' | 'running' | 'done';
@@ -53,6 +54,9 @@ export function FocusTimer() {
   const [endedAt, setEndedAt] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const endAlertedRef = useRef(false);
+  /** Ligne du journal Focus (focusLogs) de la session en cours */
+  const logIdRef = useRef<string | null>(null);
+  const logStartRef = useRef<Promise<string> | null>(null);
 
   // Fin prévue (ms) de l'occurrence lancée, si la tâche est déjà en cours aujourd'hui
   const occurrenceDate = focusDate ?? task?.date ?? toLocalDateStr();
@@ -90,8 +94,19 @@ export function FocusTimer() {
     setPausedTotal(0);
     setEndedAt(null);
     endAlertedRef.current = false;
+    logIdRef.current = null;
+    logStartRef.current = null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusTaskId]);
+
+  // Journal : id de la session (attend la création si elle est en cours)
+  const logId = async () => logIdRef.current ?? (logStartRef.current ? await logStartRef.current : null);
+  const closeLog = async (status: 'finished' | 'cancelled') => {
+    const id = await logId();
+    logIdRef.current = null;
+    logStartRef.current = null;
+    if (id) await closeFocusLog(id, status);
+  };
 
   const startRunning = () => {
     const startedAt = Date.now();
@@ -103,6 +118,13 @@ export function FocusTimer() {
     );
     setPhase('running');
     setPhaseStartedAt(startedAt);
+    // Début du travail réel : on ouvre une ligne dans le journal Focus
+    if (task && !logStartRef.current) {
+      const date = focusDate ?? task.date ?? toLocalDateStr();
+      const cat = (settings.categories ?? []).find(c => c.id === task.categoryId)?.name ?? null;
+      const planned = Math.max(1, task.durationMinutes || 25);
+      logStartRef.current = startFocusLog(task, date, planned, cat).then(id => (logIdRef.current = id));
+    }
   };
 
   const chooseMode = (m: FocusMode) => {
@@ -154,10 +176,22 @@ export function FocusTimer() {
     if (pausedAt) {
       setPausedTotal(t => t + (Date.now() - pausedAt));
       setPausedAt(null);
+      void logId().then(id => { if (id) void resumeFocusLog(id); });
     } else {
       setPausedAt(Date.now());
+      void logId().then(id => { if (id) void pauseFocusLog(id); });
     }
   };
+
+  // Signe de vie toutes les 15 s pendant le travail (et quand l'app passe en arrière-plan)
+  useEffect(() => {
+    if (phase !== 'running' || pausedAt) return;
+    const beat = () => { const id = logIdRef.current; if (id) void heartbeatFocusLog(id); };
+    const interval = setInterval(beat, 15_000);
+    document.addEventListener('visibilitychange', beat);
+    window.addEventListener('pagehide', beat);
+    return () => { clearInterval(interval); document.removeEventListener('visibilitychange', beat); window.removeEventListener('pagehide', beat); };
+  }, [phase, pausedAt]);
 
   const finish = () => {
     if (pausedAt) {
@@ -166,6 +200,14 @@ export function FocusTimer() {
     }
     setEndedAt(Date.now());
     setPhase('done');
+    // « J'ai fini » clôt la session tout de suite (sans attendre la confirmation)
+    void closeLog('finished');
+  };
+
+  // Quitter avec la croix : la session en cours est annulée (gardée si ≥ 60 s de travail)
+  const quit = () => {
+    void closeLog('cancelled');
+    stopFocus();
   };
 
   const actualMinutes = Math.round(elapsedSeconds / 60);
@@ -219,7 +261,7 @@ export function FocusTimer() {
       <motion.button
         type="button"
         whileTap={{ scale: 0.88 }}
-        onClick={stopFocus}
+        onClick={quit}
         className="absolute top-safe right-6 flex h-11 w-11 items-center justify-center rounded-full"
         style={{ backgroundColor: '#1C1C1E' }}
         aria-label="Quitter le mode Focus"

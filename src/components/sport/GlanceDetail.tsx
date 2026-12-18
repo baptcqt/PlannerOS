@@ -335,6 +335,12 @@ function SleepDetail({ ctx, metric: initial }: { ctx: GlanceCtx; metric: SleepMe
   const withTimes = buckets.flatMap(b => (b.from > ctx.today ? [] : healthDays(ctx, b))).filter(h => h.sleepStart && h.sleepEnd);
   const avgBed = avgOfDays(withTimes, h => bedMinutes(h.sleepStart!));
   const avgWake = avgOfDays(withTimes, h => bedMinutes(h.sleepEnd!));
+  // Régularité : de combien l'heure de coucher varie d'une nuit à l'autre (écart type, en minutes)
+  const bedSpread = (() => {
+    const v = withTimes.map(h => bedMinutes(h.sleepStart!));
+    if (v.length < 3 || avgBed === null) return null;
+    return Math.round(Math.sqrt(v.reduce((a, x) => a + (x - avgBed) ** 2, 0) / v.length));
+  })();
 
   // Moyennes des phases sur la période affichée
   const periodDays = buckets.flatMap((b: Bucket) => healthDays(ctx, b)).filter(h => h.deepSec);
@@ -360,7 +366,7 @@ function SleepDetail({ ctx, metric: initial }: { ctx: GlanceCtx; metric: SleepMe
               <p className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
                 {span === 'day' ? 'Par nuit' : `Moyenne par nuit, ${span === 'week' ? 'par semaine' : 'par mois'}`} · {RANGE[span]}
               </p>
-              <div className="mt-1 grid grid-cols-2 gap-3">
+              <div className="mt-1 grid grid-cols-3 gap-3">
                 <div>
                   <p className="text-[26px] font-bold leading-tight tabular-nums" style={{ color: 'var(--text-primary)' }}>{avgBed !== null ? fmtBed(avgBed) : '—'}</p>
                   <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>Coucher moyen</p>
@@ -369,7 +375,16 @@ function SleepDetail({ ctx, metric: initial }: { ctx: GlanceCtx; metric: SleepMe
                   <p className="text-[26px] font-bold leading-tight tabular-nums" style={{ color: 'var(--text-primary)' }}>{avgWake !== null ? fmtBed(avgWake) : '—'}</p>
                   <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>Lever moyen</p>
                 </div>
+                <div>
+                  <p className="text-[26px] font-bold leading-tight tabular-nums" style={{ color: 'var(--text-primary)' }}>{bedSpread !== null ? `±${bedSpread}` : '—'}<span className="text-sm font-semibold"> min</span></p>
+                  <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>Régularité du coucher</p>
+                </div>
               </div>
+              {withTimes.length === 0 && (
+                <p className="mt-2 text-xs leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                  Les heures de coucher et de lever arrivent de Garmin au fil des actualisations (10 nuits à chaque fois).
+                </p>
+              )}
               <div className="mt-4">
                 <SleepScheduleChart data={schedule} color={PURPLE} selected={selected} onSelect={select} avgBed={avgBed} avgWake={avgWake} />
               </div>

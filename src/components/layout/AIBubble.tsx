@@ -17,7 +17,7 @@ function bounds() {
 
 export function AIBubble() {
   const { activeTab, setActiveTab, visible, accent } = useAppStore(useShallow(s => ({
-    activeTab: s.activeTab, setActiveTab: s.setActiveTab, visible: s.settings.aiAssistantVisible, accent: s.settings.accentColor,
+    activeTab: s.activeTab, setActiveTab: s.setActiveTab, visible: s.settings.aiAssistantVisible && !!s.settings.labsEnabled, accent: s.settings.accentColor,
   })));
   const { vibrateLight } = useHaptics();
   const x = useMotionValue(0);

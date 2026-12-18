@@ -6,7 +6,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { minutesToTime, timeToMinutes } from '@/lib/dateUtils';
-import { planOverflow, useOverflow } from '@/lib/overflow';
+import { planAdvance, planOverflow, useOverflow } from '@/lib/overflow';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { BottomSheet } from '@/components/sport/BottomSheet';
 
@@ -21,7 +21,11 @@ export function OverflowSheet() {
   useEffect(() => { if (target) setExtra(target.extra); }, [target]);
 
   const live = target ? tasks.find(t => t.id === target.task.id.split('__')[0]) ?? target.task : null;
-  const plan = live && target && live.startTime ? planOverflow(tasks, target.date, live, extra) : null;
+  const advance = target?.mode === 'advance';
+  const nowMin = (() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); })();
+  const plan = live && target && live.startTime
+    ? (advance ? planAdvance(tasks, target.date, live, nowMin) : planOverflow(tasks, target.date, live, extra))
+    : null;
 
   const apply = async () => {
     if (!live || !target || !plan) return;
@@ -32,7 +36,11 @@ export function OverflowSheet() {
       if (t.recurrence !== 'none') await detachOccurrence(t.id, date, updates);
       else await updateTask(t.id, updates);
     };
-    await change(live, { durationMinutes: live.durationMinutes + extra });
+    if (advance) {
+      // La tâche a réellement duré jusqu'à maintenant
+      const real = Math.max(5, nowMin - timeToMinutes(live.startTime!));
+      if (real < live.durationMinutes) await change(live, { durationMinutes: real });
+    } else await change(live, { durationMinutes: live.durationMinutes + extra });
     for (const m of plan.moves) await change(m.task, { startTime: minutesToTime(m.to) });
     vibrateSuccess();
     setBusy(false);
@@ -42,8 +50,13 @@ export function OverflowSheet() {
   return (
     <BottomSheet open={!!target} onClose={close} z={60} size="compact" header={
       <div className="px-5 pb-2">
-        <h2 className="text-[22px] font-bold" style={{ color: 'var(--text-primary)' }}>Ça déborde ?</h2>
-        {live?.startTime && (
+        <h2 className="text-[22px] font-bold" style={{ color: 'var(--text-primary)' }}>{advance ? 'Prendre de l\'avance ?' : 'Ça déborde ?'}</h2>
+        {live?.startTime && advance && (
+          <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
+            « {live.title} » est finie. Rapprocher la suite du temps gagné, en gardant tes pauses :
+          </p>
+        )}
+        {live?.startTime && !advance && (
           <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
             « {live.title} » finit à {minutesToTime(timeToMinutes(live.startTime) + live.durationMinutes)}. Rallonger de :
           </p>
@@ -52,7 +65,7 @@ export function OverflowSheet() {
     }>
       {live && plan && (
         <div className="space-y-4 px-5 pb-10 pt-1">
-          <div className="grid grid-cols-4 gap-2">
+          {!advance && <div className="grid grid-cols-4 gap-2">
             {EXTRAS.map(m => (
               <button key={m} type="button" onClick={() => setExtra(m)} aria-pressed={extra === m}
                 className="rounded-xl py-3 text-sm font-bold"
@@ -60,17 +73,17 @@ export function OverflowSheet() {
                 +{m} min
               </button>
             ))}
-          </div>
+          </div>}
 
           {/* Aperçu */}
           <div className="rounded-2xl p-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
             <Row icon={live.icon} color={live.color} title={live.title}
-              from={`fin ${minutesToTime(timeToMinutes(live.startTime!) + live.durationMinutes)}`} to={`fin ${minutesToTime(plan.newEnd)}`} />
+              from={`fin ${minutesToTime(timeToMinutes(live.startTime!) + live.durationMinutes)}`} to={`fin ${minutesToTime(Math.min(plan.newEnd, 24 * 60 - 1))}`} />
             {plan.moves.map(m => (
               <Row key={m.task.id} icon={m.task.icon} color={m.task.color} title={m.task.title} from={minutesToTime(m.from)} to={minutesToTime(m.to)} />
             ))}
             {plan.moves.length === 0 && (
-              <p className="px-1 pt-2 text-xs" style={{ color: 'var(--text-secondary)' }}>Rien d'autre ne bouge : le temps libre suffit.</p>
+              <p className="px-1 pt-2 text-xs" style={{ color: 'var(--text-secondary)' }}>{advance ? 'Rien ne peut être avancé (tâches fixes ou déjà au plus tôt).' : 'Rien d\'autre ne bouge : le temps libre suffit.'}</p>
             )}
           </div>
 

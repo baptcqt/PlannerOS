@@ -53,13 +53,43 @@ export function planOverflow(all: TaskItem[], date: string, task: TaskItem, extr
   return { newEnd, moves, clashes, noRoom };
 }
 
+/** Tâche finie en avance : on rapproche les tâches décalables qui suivent du temps gagné,
+ *  en gardant les petites pauses entre elles. La chaîne s'arrête à la première vraie pause (1 h ou plus).
+ *  Une tâche fixe ne bouge pas, et on ne passe jamais par-dessus. */
+export function planAdvance(all: TaskItem[], date: string, task: TaskItem, nowMin: number): OverflowPlan {
+  const start = timeToMinutes(task.startTime!);
+  const end = start + task.durationMinutes;
+  const gain = end - nowMin;
+  const day = getTasksForDate(all, date)
+    .filter(t => t.id !== task.id && t.startTime && !t.isAllDay && !doneOn(t, date))
+    .map(t => ({ t, s: timeToMinutes(t.startTime!), d: t.durationMinutes }))
+    .filter(x => x.s >= end - 1)
+    .sort((a, b) => a.s - b.s || a.d - b.d);
+  const fixed = day.filter(x => isFixed(x.t));
+  const moves: ShiftMove[] = [];
+  let cursor = nowMin;
+  let prevEnd = end;
+  for (const x of day) {
+    // Une vraie pause (1 h ou plus) dans le planning d'origine arrête la chaîne : la soirée ne bouge pas
+    if (x.s - prevEnd >= 60) break;
+    prevEnd = Math.max(prevEnd, x.s + x.d);
+    if (isFixed(x.t)) { cursor = Math.max(cursor, x.s + x.d); continue; }
+    let s = Math.max(cursor, x.s - gain);
+    // Ne pas remonter par-dessus une tâche fixe : on reste après elle
+    for (const f of fixed) if (f.s < x.s && f.s + f.d > s) s = Math.max(s, f.s + f.d);
+    if (s < x.s) moves.push({ task: x.t, from: x.s, to: s });
+    cursor = Math.max(cursor, Math.min(s, x.s) + x.d);
+  }
+  return { newEnd: nowMin, moves, clashes: [], noRoom: [] };
+}
+
 /** Feuille « Ça déborde » ouverte pour une tâche (partagée entre la fiche et la question automatique) */
 export const useOverflow = create<{
-  target: { task: TaskItem; date: string; extra: number } | null;
-  open: (task: TaskItem, date: string, extra?: number) => void;
+  target: { task: TaskItem; date: string; extra: number; mode?: 'overflow' | 'advance' } | null;
+  open: (task: TaskItem, date: string, extra?: number, mode?: 'overflow' | 'advance') => void;
   close: () => void;
 }>(set => ({
   target: null,
-  open: (task, date, extra = 15) => set({ target: { task, date, extra } }),
+  open: (task, date, extra = 15, mode = 'overflow') => set({ target: { task, date, extra, mode } }),
   close: () => set({ target: null }),
 }));

@@ -13,7 +13,12 @@ import { playCompletionSound } from '@/lib/audio';
 import { formatDuration, subtaskDoneCount } from '@/lib/dateUtils';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { cardHeight as heightFor, tintedBg } from './timeline';
-import { timeToMinutes } from '@/lib/dateUtils';
+import { minutesToTime, timeToMinutes } from '@/lib/dateUtils';
+import { focusSecondsFor, useFocusTotals } from '@/lib/focusLogs';
+
+/** Couleurs du temps réel (lisibles en thème clair et sombre) */
+const FASTER = '#10B981';
+const SLOWER = '#E5484D';
 
 interface TaskCardProps {
   task: TaskItem;
@@ -28,10 +33,12 @@ interface TaskCardProps {
   collapsedLabel?: string;
   /** Minutes de chevauchement avec la tâche d'avant (petit chevauchement, affiché à la suite) */
   overlapMinutes?: number;
+  /** Vue minimaliste : on est dans le créneau de cette tâche (elle remplace la barre de l'heure) */
+  isCurrent?: boolean;
 }
 
 
-export function TaskCard({ task, date, density, onDetailOpen, isPast = false, doneEarlyPlannedEnd, collapsedLabel, overlapMinutes }: TaskCardProps) {
+export function TaskCard({ task, date, density, onDetailOpen, isPast = false, doneEarlyPlannedEnd, collapsedLabel, overlapMinutes, isCurrent = false }: TaskCardProps) {
   const { toggleTaskComplete, settings } = useAppStore(
     useShallow(state => ({
       toggleTaskComplete: state.toggleTaskComplete,
@@ -72,6 +79,14 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
   // Repères pour le rail de la timeline (heure actuelle)
   const tl = startMin === null || task.isAllDay ? {} : { 'data-tl-start': startMin, 'data-tl-end': startMin + task.durationMinutes };
   const showDuration = density !== 'minimal' && !task.isAllDay;
+  // Temps réel (journal Focus) : seulement en vue complète, sur une tâche passée
+  const focusSec = useFocusTotals(st => focusSecondsFor(st.totals, task.id, date));
+  const realMinutes = density === 'complete' && isPast && focusSec > 0 ? Math.max(1, Math.round(focusSec / 60)) : 0;
+  // Comparaison sur les durées affichées (arrondies) : vert plus rapide, rouge plus lent, neutre sinon
+  const shown = (m: number) => formatDuration(m);
+  const realColor = !task.durationMinutes || shown(realMinutes) === shown(task.durationMinutes)
+    ? 'var(--text-secondary)'
+    : realMinutes < task.durationMinutes ? FASTER : SLOWER;
   const showNotes = density === 'complete' && Boolean(task.notes) && !task.isAllDay && task.durationMinutes >= 45;
   const isICS = task.source === 'calendar_ics';
   // Train : la confirmation TGV Max est ouverte (48 h avant le départ) et pas encore faite
@@ -132,34 +147,49 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
     );
   }
 
-  // Minimaliste : une ligne par tâche (heure · titre · case)
+  // Minimaliste : une ligne par tâche (heure · titre · case).
+  // Tâche en cours : la ligne grandit, l'heure de début passe à la couleur de l'app (pas de barre d'heure)
   if (density === 'minimal') {
+    const accent = settings.accentColor;
+    const endLabel = task.startTime ? minutesToTime(timeToMinutes(task.startTime) + task.durationMinutes) : '';
     return (
       <motion.div
         key="minimal" // élément distinct de la vue complète : sinon son décalage d'entrée (x) restait figé
         layout
-        className="flex items-center gap-3 px-3 py-0.5 select-none"
+        className={`flex items-center gap-3 px-3 select-none ${isCurrent ? 'py-1.5' : 'py-0.5'}`}
         style={{ opacity: isCompleted ? 0.58 : isPast ? 0.5 : 1 }}
         onClick={() => onDetailOpen(task)}
+        data-current={isCurrent ? '1' : undefined}
       >
         <div className="w-11 flex-shrink-0 text-right">
-          <span className="text-[11px] font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+          <span className={`tabular-nums ${isCurrent ? 'text-[13px] font-bold' : 'text-[11px] font-medium'}`}
+            style={{ color: isCurrent ? accent : 'var(--text-secondary)' }}>
             {task.startTime ?? (task.isAllDay ? 'Jour' : '')}
           </span>
         </div>
         <div
-          className="flex flex-1 items-center gap-2.5 rounded-xl pl-3 pr-1 min-w-0 cursor-pointer"
-          style={{ backgroundColor: 'var(--bg-secondary)', borderLeft: `3px solid ${task.color}`, minHeight: 44 }}
+          className={`flex flex-1 items-center rounded-xl min-w-0 cursor-pointer ${isCurrent ? 'gap-3 pl-3.5 pr-1.5' : 'gap-2.5 pl-3 pr-1'}`}
+          style={{
+            backgroundColor: isCurrent ? `${task.color}24` : 'var(--bg-secondary)',
+            borderLeft: `${isCurrent ? 4 : 3}px solid ${task.color}`,
+            minHeight: isCurrent ? 64 : 44,
+            boxShadow: isCurrent ? `0 0 0 1px ${task.color}55` : undefined,
+          }}
         >
-          <DynamicIcon name={task.icon} size={15} color={task.color} />
-          <span
-            className="flex-1 truncate text-sm font-semibold"
-            style={{
-              color: isCompleted ? 'var(--text-secondary)' : 'var(--text-primary)',
-              textDecoration: isCompleted ? 'line-through' : 'none',
-            }}
-          >
-            {task.title}
+          <DynamicIcon name={task.icon} size={isCurrent ? 19 : 15} color={task.color} />
+          <span className="min-w-0 flex-1">
+            <span
+              className={`block truncate font-semibold ${isCurrent ? 'text-[16px]' : 'text-sm'}`}
+              style={{
+                color: isCompleted ? 'var(--text-secondary)' : 'var(--text-primary)',
+                textDecoration: isCompleted ? 'line-through' : 'none',
+              }}
+            >
+              {task.title}
+            </span>
+            {isCurrent && (
+              <span className="block text-[11px] font-semibold" style={{ color: accent }}>En cours · jusqu'à {endLabel}</span>
+            )}
           </span>
           <button
             type="button"
@@ -168,7 +198,7 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
             aria-label={isCompleted ? 'Marquer comme non terminée' : 'Marquer comme terminée'}
           >
             <div
-              className="flex h-5 w-5 items-center justify-center rounded-full border-2"
+              className={`flex items-center justify-center rounded-full border-2 ${isCurrent ? 'h-6 w-6' : 'h-5 w-5'}`}
               style={{ borderColor: task.color, backgroundColor: isCompleted ? task.color : 'transparent' }}
             >
               {isCompleted && <Check size={11} color="#FFFFFF" strokeWidth={3} />}
@@ -233,7 +263,10 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
               )}
               {showDuration && (
                 <span className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-                  ({formatDuration(task.durationMinutes)})
+                  {/* Vue complète, tâche passée : « prévu — réel » (temps travaillé en mode Focus) */}
+                  {realMinutes > 0 ? (
+                    <>{formatDuration(task.durationMinutes)} — <span className="font-semibold" style={{ color: realColor }}>{formatDuration(realMinutes)}</span></>
+                  ) : <>({formatDuration(task.durationMinutes)})</>}
                 </span>
               )}
               {settings.energyMonitorEnabled && task.energyLevel > 0 && density === 'complete' && (

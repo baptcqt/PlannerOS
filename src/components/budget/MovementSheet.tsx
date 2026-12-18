@@ -5,14 +5,18 @@ import { format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
-import { guessCategory, selectCards, selectCategories, selectOpenAdvances, useBudgetStore } from '@/budget/useBudgetStore';
+import { guessCategory, selectCategories, selectOpenAdvances, useBudgetStore } from '@/budget/useBudgetStore';
+import { accountOf, defaultAccount, selectAccounts } from '@/budget/accounts';
+import { AccountLogo } from './parts';
 import type { Movement, MovementType } from '@/budget/types';
 import { iconFor } from '@/budget/icons';
-import { parseAmount } from '@/budget/format';
+import { euro, parseAmount } from '@/budget/format';
 import { toLocalDateStr } from '@/lib/dateUtils';
 import { useHaptics } from '@/hooks/useHaptics';
 import { BottomSheet } from '@/components/sport/BottomSheet';
 import { SwipePages } from './SwipePages';
+import { UndoToast } from './UndoToast';
+import { useUndo } from '@/budget/useUndo';
 
 const TYPES: { id: MovementType; label: string }[] = [
   { id: 'expense', label: 'Dépense' },
@@ -27,10 +31,14 @@ export function MovementSheet() {
     deleteMovement: s.deleteMovement, rememberMerchant: s.rememberMerchant,
   })));
   const { vibrateLight, vibrateSuccess } = useHaptics();
-  const categories = useMemo(() => selectCategories(items).filter(c => !c.hidden), [items]);
-  const cards = useMemo(() => selectCards(items), [items]);
-  const openAdvances = useMemo(() => selectOpenAdvances(items, editor?.movement?.id), [items, editor]);
   const editing = editor?.movement;
+  // Une catégorie ou un compte masqué reste proposé pour l'opération qu'on modifie (sinon impossible d'enregistrer)
+  const allAccounts = useMemo(() => selectAccounts(items), [items]);
+  const ownAccount = editing ? accountOf(editing, allAccounts) : null;
+  const categories = useMemo(() => selectCategories(items).filter(c => !c.hidden || c.id === editing?.categoryId), [items, editing]);
+  const accounts = useMemo(() => allAccounts.filter(a => !a.hidden || a.id === ownAccount || a.id === editing?.toAccountId), [allAccounts, ownAccount, editing]);
+  const openAdvances = useMemo(() => selectOpenAdvances(items, editor?.movement?.id), [items, editor]);
+  const [confirmDel, setConfirmDel] = useState(false);
 
   const [type, setType] = useState<MovementType>('expense');
   const [amount, setAmount] = useState('');
@@ -38,7 +46,8 @@ export function MovementSheet() {
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [sub, setSub] = useState<string | null>(null);
   const [date, setDate] = useState(toLocalDateStr());
-  const [cardId, setCardId] = useState<string | null>(null);
+  const [accountId, setAccountId] = useState<string | null>(null);
+  const [toAccountId, setToAccountId] = useState<string | null>(null);
   const [fixed, setFixed] = useState(false);
   const [advance, setAdvance] = useState(false);
   const [offBudget, setOffBudget] = useState(false);
@@ -56,12 +65,14 @@ export function MovementSheet() {
     setCategoryId(m?.categoryId ?? null);
     setSub(m?.subcategory ?? null);
     setDate(m?.date ?? toLocalDateStr());
-    setCardId(m?.cardId !== undefined ? m.cardId ?? null : cards[0]?.id ?? null);
+    setAccountId((m && (m.accountId || m.cardId || editor.movement) ? accountOf(m as Movement, accounts) : null) ?? defaultAccount(accounts)?.id ?? null);
+    setToAccountId(m?.toAccountId ?? null);
     setFixed(!!m?.fixed);
     setAdvance(!!m?.advance);
     setOffBudget(!!m?.offBudget);
     setReimburses(m?.reimburses ?? null);
     setTouchedCat(!!m?.categoryId);
+    setConfirmDel(false);
     if (!m) {
       // Le clavier est déjà ouvert (voir primeKeyboard) : le montant le récupère dès qu'il existe
       const grab = () => { if (document.activeElement !== amountRef.current) amountRef.current?.focus({ preventScroll: true }); };
@@ -88,31 +99,36 @@ export function MovementSheet() {
     vibrateLight(); setType(t); setCategoryId(null); setSub(null); setTouchedCat(false);
   };
   const value = parseAmount(amount);
-  const canSave = !!value && (type === 'transfer' || !!category);
+  const badAmount = amount.trim() !== '' && !value;
+  const badTransfer = type === 'transfer' && (!accountId || !toAccountId || accountId === toAccountId);
+  const canSave = !!value && (type === 'transfer' ? !badTransfer : !!category);
+  const pickFrom = (id: string) => { setAccountId(id); if (id === toAccountId) setToAccountId(null); };
   const close = () => openEditor(null);
 
   const submit = () => {
     if (!canSave || !value) return;
     vibrateSuccess();
-    saveMovement({
+    const before = editing;
+    const saved = saveMovement({
       id: editing?.id, createdAt: editing?.createdAt, type, amount: value, date,
       categoryId: type === 'transfer' ? null : category!.id, subcategory: type === 'transfer' ? null : sub,
-      title: title.trim() || undefined, cardId: type === 'expense' ? cardId : null,
+      title: title.trim() || undefined, accountId, toAccountId: type === 'transfer' ? toAccountId : null,
+      cardId: type === 'expense' && accounts.find(a => a.id === accountId)?.kind === 'card' ? accountId : null,
       fixed: type !== 'transfer' && fixed, advance: type === 'expense' && advance,
       offBudget: type === 'expense' && !fixed && !advance && offBudget,
       reimburses: type === 'income' && reimburses ? reimburses : undefined,
       source: editing?.source ?? 'manual',
     });
     if (title.trim() && category) rememberMerchant(title, category.id, sub);
+    useUndo.getState().show(`${before ? 'Modifié' : 'Ajouté'} · ${title.trim() || (type === 'transfer' ? 'Virement' : category?.name ?? '')} · ${euro(value)}`,
+      () => (before ? saveMovement(before) : deleteMovement(saved.id)));
     close();
   };
 
-  const pill = (active: boolean, onCard = false) => ({
-    backgroundColor: active ? accent : onCard ? 'var(--bg-card)' : 'var(--bg-secondary)', color: active ? '#FFFFFF' : 'var(--text-primary)',
-  });
-
   return (
-    <BottomSheet open={!!editor} onClose={close} z={60} scroll={false}
+    <>
+    <UndoToast accent={accent} />
+    <BottomSheet open={!!editor} onClose={close} z={95} scroll={false}
       header={
         <div className="px-5 pb-2">
           <div className="flex rounded-xl p-1" style={{ backgroundColor: 'var(--bg-secondary)' }}>
@@ -134,12 +150,17 @@ export function MovementSheet() {
             <span className="text-[34px] font-bold" style={{ color: t === 'income' ? '#30D158' : 'var(--text-primary)' }}>
               {t === 'income' ? '+' : t === 'expense' ? '−' : ''}
             </span>
-            <input ref={t === type ? amountRef : undefined} value={amount} onChange={e => setAmount(e.target.value.replace(/[^\d,.]/g, ''))}
+            <input ref={t === type ? amountRef : undefined} value={amount} onChange={e => setAmount(e.target.value.replace(/[^\d,.\s]/g, ''))}
               inputMode="decimal" placeholder="0,00" aria-label="Montant"
               className="bg-transparent text-center text-[44px] font-bold tabular-nums outline-none"
               style={{ fontSize: 44, width: `${Math.max(4, amount.length) * 0.62 + 0.3}em`, maxWidth: '70vw', color: t === 'income' ? '#30D158' : 'var(--text-primary)' }} />
             <span className="text-[28px] font-bold" style={{ color: 'var(--text-secondary)' }}>€</span>
           </div>
+          {badAmount && <p className="-mt-3 text-center text-[13px]" style={{ color: '#FF453A' }}>Montant invalide (ex. 1 234,56)</p>}
+          {!badAmount && value != null && amount.includes('.') && (
+            /* Un point peut vouloir dire décimale ou milliers : on montre ce qui sera enregistré */
+            <p className="-mt-3 text-center text-[14px] font-semibold tabular-nums" style={{ color: '#FF9F0A' }}>= {euro(value)}{/^\d{1,3}\.\d{3}$/.test(amount.trim()) ? ' · pour des milliers, écris ' + amount.trim().replace('.', ' ') : ''}</p>
+          )}
 
           <input value={title} onChange={e => setTitle(e.target.value)}
             placeholder={t === 'transfer' ? 'Ex. Recharge Revolut' : t === 'income' ? 'Ex. Salaire, Vinted…' : 'Ex. Monoprix, Uber Eats… (facultatif)'}
@@ -215,21 +236,17 @@ export function MovementSheet() {
                   className="absolute inset-0 w-full min-w-0 opacity-0" aria-label="Date" />
               </span>
             </label>
-            {t === 'expense' && cards.length > 0 && (
+            {accounts.length > 0 && (
               <div className="px-3 pb-2.5">
-                <p className="pb-2 text-[13px]" style={{ color: 'var(--text-secondary)' }}>Payé avec</p>
-                <div className="flex flex-wrap gap-2">
-                {cards.map(card => (
-                  <button key={card.id} type="button" onClick={() => setCardId(card.id)}
-                    className="rounded-full px-3 py-1.5 text-[13px] font-medium" style={pill(cardId === card.id, true)}>
-                    {card.name}{card.deferred ? ' · différé' : ''}
-                  </button>
-                ))}
-                <button type="button" onClick={() => setCardId(null)}
-                  className="rounded-full px-3 py-1.5 text-[13px] font-medium" style={pill(cardId === null, true)}>
-                  Virement / espèces
-                </button>
-                </div>
+                <p className="pb-2 text-[13px]" style={{ color: 'var(--text-secondary)' }}>{t === 'transfer' ? 'De' : t === 'income' ? 'Sur' : 'Payé avec'}</p>
+                <AccountPicker accounts={t === 'income' ? accounts.filter(a => a.kind !== 'card') : accounts} value={accountId} onChange={pickFrom} accent={accent} />
+                {t === 'transfer' && (
+                  <>
+                    <p className="pb-2 pt-3 text-[13px]" style={{ color: 'var(--text-secondary)' }}>Vers</p>
+                    <AccountPicker accounts={accounts.filter(a => a.id !== accountId)} value={toAccountId} onChange={setToAccountId} accent={accent} />
+                    {!toAccountId && <p className="pt-2 text-[13px]" style={{ color: '#FF9F0A' }}>Choisis le compte d'arrivée.</p>}
+                  </>
+                )}
               </div>
             )}
           </div>
@@ -242,7 +259,7 @@ export function MovementSheet() {
                 <Toggle label="Avance, à me faire rembourser" hint="Ne compte pas dans ton budget" checked={advance} onChange={setAdvance} accent={accent} border />
               )}
               {t === 'expense' && !fixed && !advance && (
-                <Toggle label="Hors budget du jour" hint="Grosse dépense : prise sur ton bonus, puis ton épargne" checked={offBudget} onChange={setOffBudget} accent={accent} border />
+                <Toggle label="Hors budget du jour" hint="Grosse dépense : prise sur ton épargne du mois, pas sur le budget du jour" checked={offBudget} onChange={setOffBudget} accent={accent} border />
               )}
             </div>
           )}
@@ -253,16 +270,55 @@ export function MovementSheet() {
             <Check size={20} strokeWidth={3} /> {editing ? 'Enregistrer' : 'Ajouter'}
           </button>
           {editing && (
-            <button type="button" onClick={() => { deleteMovement(editing.id); close(); }}
+            <button type="button" onClick={() => { if (!confirmDel) { setConfirmDel(true); return; } deleteMovement(editing.id); const gone = editing; useUndo.getState().show(`Supprimé · ${gone.title || 'opération'} · ${euro(gone.amount)}`, () => saveMovement(gone)); close(); }}
               className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[15px] font-semibold"
-              style={{ backgroundColor: 'var(--bg-secondary)', color: '#FF453A' }}>
-              <Trash2 size={18} /> Supprimer
+              style={{ backgroundColor: confirmDel ? '#FF453A' : 'var(--bg-secondary)', color: confirmDel ? '#fff' : '#FF453A' }}>
+              <Trash2 size={18} /> {confirmDel ? 'Confirmer la suppression' : 'Supprimer'}
             </button>
           )}
         </div>
         ))}
       </SwipePages>
     </BottomSheet>
+    </>
+  );
+}
+
+/**
+ * Rangée de comptes qui défile sur le côté : fondu au bord tant qu'il reste des comptes à voir,
+ * et le compte choisi est ramené dans le champ de vision.
+ */
+function AccountPicker({ accounts, value, onChange, accent }: { accounts: ReturnType<typeof selectAccounts>; value: string | null; onChange: (v: string) => void; accent: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  const measure = () => {
+    const el = box.current;
+    if (!el) return;
+    const left = el.scrollLeft > 2, right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+    setEdges(e => (e.left === left && e.right === right ? e : { left, right }));
+  };
+  useEffect(() => {
+    const el = box.current;
+    const chip = el?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (el && chip && (chip.offsetLeft < el.scrollLeft || chip.offsetLeft + chip.offsetWidth > el.scrollLeft + el.clientWidth)) {
+      el.scrollLeft = Math.max(0, chip.offsetLeft - 16);
+    }
+    measure();
+  }, [value, accounts.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const mask = edges.left && edges.right ? 'linear-gradient(90deg, transparent 0, #000 24px, #000 calc(100% - 32px), transparent 100%)'
+    : edges.right ? 'linear-gradient(90deg, #000 calc(100% - 32px), transparent 100%)'
+    : edges.left ? 'linear-gradient(90deg, transparent 0, #000 24px)' : undefined;
+  return (
+    <div ref={box} onScroll={measure} className="no-scrollbar -mx-1 -my-1 flex gap-2 overflow-x-auto overscroll-x-contain px-1 py-1"
+      style={{ maskImage: mask, WebkitMaskImage: mask, touchAction: 'pan-x pan-y' }}>
+      {accounts.map(a => (
+        <button key={a.id} type="button" onClick={() => onChange(a.id)} aria-pressed={value === a.id}
+          className="flex max-w-[230px] flex-shrink-0 items-center gap-2 rounded-full py-1.5 pl-1.5 pr-3.5 text-[14px] font-semibold"
+          style={{ backgroundColor: value === a.id ? `${accent}26` : 'var(--bg-card)', color: 'var(--text-primary)', boxShadow: value === a.id ? `inset 0 0 0 2px ${accent}` : 'none' }}>
+          <AccountLogo account={a} size={26} /><span className="truncate">{a.name}</span>
+        </button>
+      ))}
+    </div>
   );
 }
 

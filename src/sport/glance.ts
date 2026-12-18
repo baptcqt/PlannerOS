@@ -168,7 +168,15 @@ export const GLANCE_TILES: GlanceTile[] = [
     series: { kind: 'workouts', filter: isRun, reduce: l => l.reduce((a, w) => a + (w.garmin?.elevationGain ?? 0), 0), fmt: v => `${int(v)} m`, summary: 'total' } },
   // ---- Sommeil et récupération ----
   { id: 'sleepLastNight', group: 'recovery', Icon: BedSingle, label: 'Nuit dernière', detail: { kind: 'sleep', metric: 'duration' },
-    period: c => { const h = lastNight(c); return h?.sleepScore ? `score ${Math.round(h.sleepScore)}` : 'sommeil'; },
+    // Valeur ajoutée par rapport à la moyenne : l'écart de la nuit dernière avec la semaine
+    period: c => {
+      const h = lastNight(c); const avg = healthAvg(c, x => x.sleepSec);
+      if (h?.sleepSec && avg) {
+        const d = h.sleepSec - avg;
+        return Math.abs(d) < 300 ? 'comme ta moyenne' : `${d > 0 ? '+' : '−'}${hmShort(Math.abs(d))} vs moy.`;
+      }
+      return h?.sleepScore ? `score ${Math.round(h.sleepScore)}` : 'sommeil';
+    },
     value: c => { const h = lastNight(c); return h?.sleepSec ? hm(h.sleepSec) : NONE; } },
   { id: 'sleepAvg', group: 'recovery', Icon: Moon, label: 'Sommeil', period: 'moy. par nuit · sem.', detail: { kind: 'sleep', metric: 'duration' },
     value: c => { const v = healthAvg(c, h => h.sleepSec); return v ? hm(v) : NONE; } },

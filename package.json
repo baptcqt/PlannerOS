@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && tsc -p tsconfig.api.json && vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "tutos": "node scripts/tutos/record.mjs"
   },
   "dependencies": {
     "@upstash/redis": "^1.41.1",
@@ -32,6 +33,7 @@
     "@vitejs/plugin-react": "^6.3.0",
     "autoprefixer": "^10.7.1",
     "oxlint": "^1.94.0",
+    "playwright-core": "^1.66.0",
     "postcss": "^8.5.34",
     "tailwindcss": "^4.3.5",
     "typescript": "~7.0.2",

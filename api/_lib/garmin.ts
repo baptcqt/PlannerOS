@@ -263,8 +263,16 @@ async function fetchHealth(acct: GarminAccount, known: Record<string, HealthDay>
     const name = src.path('').split('?')[0].split('/').slice(1, 4).join('/');
     const has = (d: string, f: keyof HealthDay) => days[d]?.[f] !== undefined || known[d]?.[f] !== undefined;
     const today = day(new Date());
-    const missing = Array.from({ length: 7 }, (_, i) => day(new Date(Date.now() - i * DAY_MS)))
-      .filter(d => d === today || (src.stages ? !has(d, 'stages') && !has(d, 'deepSec') : (['restingHr'] as const).some(f => !has(d, f))));
+    // Nuit : le résumé par plage donne la durée et les phases, mais pas l'heure de coucher / lever
+    // ni l'hypnogramme → on lit le détail du jour tant que l'heure de coucher manque
+    // (30 derniers jours, 10 nuits par actualisation pour rester léger)
+    const sleptAt = (d: string) => has(d, 'sleepSec') || has(d, 'deepSec');
+    const missing = src.stages
+      ? Array.from({ length: 30 }, (_, i) => day(new Date(Date.now() - i * DAY_MS)))
+        .filter(d => d === today || (sleptAt(d) && (!has(d, 'sleepStart') || !has(d, 'stages'))) || (!sleptAt(d) && !has(d, 'stages') && Date.now() - Date.parse(d) < 7 * DAY_MS))
+        .slice(0, 10)
+      : Array.from({ length: 7 }, (_, i) => day(new Date(Date.now() - i * DAY_MS)))
+        .filter(d => d === today || (['restingHr'] as const).some(f => !has(d, f)));
     let found = 0; let error = '';
     await Promise.all(missing.map(async d => {
       try {
