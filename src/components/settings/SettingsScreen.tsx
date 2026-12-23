@@ -1,10 +1,13 @@
 // Écran Paramètres complet – reproduction fidèle iOS + toutes fonctions PRO débloquées
+import { onColor } from '@/lib/contrast';
+import { DisplayNameField } from './DisplayNameField';
+import { TemplatesManager } from '@/components/inbox/TemplatesManager';
 import { hiddenEvents, setOverride, usePrefs } from '@/lib/prefs';
 import { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  RefreshCw, Bell, Paintbrush, Settings2, Forward, Flame, Target,
-  AlarmClock, Calendar, ListChecks,
+  RefreshCw, Bell, Paintbrush, Forward, Flame, Target,
+  AlarmClock, Calendar, ListChecks, LayoutTemplate,
   Sparkles, ChevronRight, ChevronLeft, Upload, Download,
   Trash2, Check, Copy, Plus,
   Clapperboard, Dumbbell, Smartphone, Wallet, PieChart, Tags,
@@ -19,7 +22,7 @@ import { useHaptics } from '@/hooks/useHaptics';
 import { playNotificationSound } from '@/lib/audio';
 import { parseICS, importICSFromURL, normalizeICSUrl } from '@/lib/icsParser';
 import { getCyclePhase, toLocalDateStr, generateId, getTasksForDate } from '@/lib/dateUtils';
-import { guessIcon, guessColor } from '@/lib/nlp';
+import { ImportScreen } from './ImportScreen';
 import { PresentationPreview } from './PresentationPreview';
 import { PushSettingsCard } from './PushSettingsCard';
 import { SyncSettingsCard } from './SyncSettingsCard';
@@ -27,7 +30,7 @@ import { CalendarFeedCard } from './CalendarFeedCard';
 import { HevyCard } from './HevyCard';
 import { GarminCard } from './GarminCard';
 import { AIProfileField } from '@/components/ai/AIProfileField';
-import type { SoundPreset, AppIconTheme, DisplayDensity, TaskItem } from '@/types';
+import type { SoundPreset, TaskItem } from '@/types';
 
 type SubPage =
   | null
@@ -41,6 +44,7 @@ type SubPage =
   | 'awake'
   | 'calendars'
   | 'reminders'
+  | 'templates'
   | 'sport'
   | 'tutos'
   | 'shortcuts'
@@ -56,14 +60,6 @@ const ACCENT_PRESETS = [
   { name: 'Bordeaux', color: '#991B1B' },
 ];
 
-const APP_ICONS: { id: AppIconTheme; label: string; bg: string; glyph: string }[] = [
-  { id: 'day', label: 'Jour', bg: '#F2F2F7', glyph: '☀️' },
-  { id: 'night', label: 'Nuit', bg: '#1C1C1E', glyph: '🌙' },
-  { id: 'nature', label: 'Nature', bg: '#10B981', glyph: '🌿' },
-  { id: 'alpha', label: 'α', bg: '#F27979', glyph: 'α' },
-  { id: 'beta', label: 'β', bg: '#3B82F6', glyph: 'β' },
-  { id: 'gamma', label: 'γ', bg: '#EAB308', glyph: 'γ' },
-];
 
 function Toggle({
   checked,
@@ -162,7 +158,6 @@ export function SettingsScreen() {
   const [icsUrl, setIcsUrl] = useState('');
   const [icsFeedName, setIcsFeedName] = useState('');
   const [icsLoading, setIcsLoading] = useState(false);
-  const [bulkRemindersText, setBulkRemindersText] = useState('');
   const [copiedShortcut, setCopiedShortcut] = useState(false);
 
   const jsonInputRef = useRef<HTMLInputElement>(null);
@@ -222,7 +217,7 @@ export function SettingsScreen() {
         id: feedId,
         name: icsFeedName.trim() || 'Calendrier iCloud / Web',
         url: normalized,
-        color: settings.accentColor,
+        color: 'var(--accent-ink)',
         enabled: true,
         lastSynced: Date.now(),
       };
@@ -268,39 +263,6 @@ export function SettingsScreen() {
     const mine = useAppStore.getState().tasks.filter(t => t.feedId === feedId);
     if (mine.length) await useAppStore.getState().mirrorFeed(feedId, []);
     flashStatus('Abonnement supprimé, ses événements aussi.');
-  };
-
-  const handleBulkReminders = async () => {
-    const lines = bulkRemindersText
-      .split('\n')
-      .map(l => l.replace(/^[-•*\[\]\s]+/, '').trim())
-      .filter(Boolean);
-    if (lines.length === 0) return;
-
-    const newTasks: TaskItem[] = lines.map(line => ({
-      id: generateId(),
-      title: line,
-      notes: '',
-      date: null,
-      startTime: null,
-      durationMinutes: 30,
-      isAllDay: false,
-      completed: false,
-      completedDates: [],
-      color: guessColor(line),
-      icon: guessIcon(line),
-      recurrence: 'none',
-      alerts: [],
-      energyLevel: 1,
-      subtasks: [],
-      source: 'user',
-      createdAt: Date.now(),
-    }));
-
-    const added = await importTasksBulk(newTasks);
-    setBulkRemindersText('');
-    vibrateSuccess();
-    flashStatus(`${added} tâche${added > 1 ? 's' : ''} ajoutée${added > 1 ? 's' : ''} à la Boîte de réception.`);
   };
 
   const handleReset = async () => {
@@ -356,7 +318,7 @@ export function SettingsScreen() {
             initial={{ opacity: 0, y: -16 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -16 }}
-            className="fixed top-safe left-4 right-4 z-50 mx-auto max-w-md rounded-2xl px-4 py-3 text-sm font-medium text-white shadow-xl"
+            className="fixed top-safe left-4 right-4 z-50 mx-auto max-w-md rounded-2xl px-4 py-3 text-sm font-medium text-[color:var(--on-accent)] shadow-xl"
             style={{ backgroundColor: settings.accentColor }}
           >
             {statusMsg}
@@ -373,6 +335,45 @@ export function SettingsScreen() {
           </div>
 
           <div className="flex-1 overflow-y-auto scroll-touch px-4 pb-32 space-y-6">
+            {/* Outils : en haut, on s'en sert souvent */}
+            <section>
+              <h3 className="px-2 pb-1.5 text-sm font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                Outils
+              </h3>
+              <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
+                <SettingsRow
+                  icon={ListChecks}
+                  iconBg="#22C55E"
+                  label="Importer tâches, dépenses ou budget"
+                  onClick={() => setSubPage('reminders')}
+                  isLast
+                />
+              </div>
+            </section>
+
+            {/* Application : réglages qui valent pour toute l'app */}
+            <section>
+              <h3 className="px-2 pb-1.5 text-sm font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                Application
+              </h3>
+              <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
+                <DisplayNameField />
+                <SettingsRow
+                  icon={Paintbrush}
+                  iconBg="#4ADE80"
+                  label="Présentation"
+                  value={
+                    <span
+                      className="inline-block h-3.5 w-3.5 rounded-full align-middle"
+                      style={{ backgroundColor: settings.accentColor }}
+                    />
+                  }
+                  onClick={() => setSubPage('presentation')}
+                  isLast
+                />
+              </div>
+            </section>
+
             {/* Connexions : tout ce qui relie l'app à l'extérieur */}
             <section>
               <h3 className="px-2 pb-1.5 text-sm font-semibold" style={{ color: 'var(--text-secondary)' }}>
@@ -398,6 +399,13 @@ export function SettingsScreen() {
                   iconBg="#8B5CF6"
                   label="Sport · Hevy et Garmin"
                   onClick={() => setSubPage('sport')}
+                />
+                <SettingsRow
+                  icon={Sparkles}
+                  iconBg="#A855F7"
+                  label="IA"
+                  value={settings.labsEnabled ? 'Activée' : 'Désactivée'}
+                  onClick={() => setSubPage('advanced')}
                   isLast
                 />
               </div>
@@ -410,16 +418,11 @@ export function SettingsScreen() {
               </h3>
               <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
                 <SettingsRow
-                  icon={Paintbrush}
-                  iconBg="#4ADE80"
-                  label="Présentation"
-                  value={
-                    <span
-                      className="inline-block h-3.5 w-3.5 rounded-full align-middle"
-                      style={{ backgroundColor: settings.accentColor }}
-                    />
-                  }
-                  onClick={() => setSubPage('presentation')}
+                  icon={LayoutTemplate}
+                  iconBg="#F59E0B"
+                  label="Modèles de tâches"
+                  value={String((settings.templates ?? []).length)}
+                  onClick={() => setSubPage('templates')}
                 />
                 <SettingsRow
                   icon={Bell}
@@ -471,29 +474,6 @@ export function SettingsScreen() {
                   value={budgetSyncing ? '…' : budgetSyncError ? 'Erreur' : undefined}
                   onClick={() => { if (settings.syncCode) void useBudgetStore.getState().sync(settings.syncCode); else setSubPage('sync'); }} />
                 <BudgetResetRow />
-              </div>
-            </section>
-
-            {/* Outils */}
-            <section>
-              <h3 className="px-2 pb-1.5 text-sm font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                Outils
-              </h3>
-              <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
-                <SettingsRow
-                  icon={ListChecks}
-                  iconBg="#22C55E"
-                  label="Ajouter plusieurs tâches d'un coup"
-                  onClick={() => setSubPage('reminders')}
-                />
-                <SettingsRow
-                  icon={Settings2}
-                  iconBg="#38BDF8"
-                  label="Avancé"
-                  value={settings.labsEnabled ? 'Fonctions 2.0' : undefined}
-                  onClick={() => setSubPage('advanced')}
-                  isLast
-                />
               </div>
             </section>
 
@@ -551,7 +531,7 @@ export function SettingsScreen() {
                     flashStatus('Sauvegarde JSON téléchargée.');
                   }}
                   className="flex w-full items-center gap-3 rounded-2xl px-4 py-3.5"
-                  style={{ backgroundColor: settings.accentColor, color: '#FFFFFF' }}
+                  style={{ backgroundColor: settings.accentColor, color: 'var(--on-accent)' }}
                 >
                   <Download size={18} />
                   <span className="font-semibold">Exporter toutes les données (.json)</span>
@@ -563,7 +543,7 @@ export function SettingsScreen() {
                   className="flex w-full items-center gap-3 rounded-2xl px-4 py-3.5"
                   style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-primary)' }}
                 >
-                  <Upload size={18} style={{ color: settings.accentColor }} />
+                  <Upload size={18} style={{ color: 'var(--accent-ink)' }} />
                   <span className="font-semibold">Importer une sauvegarde (.json)</span>
                 </button>
               </div>
@@ -598,7 +578,7 @@ export function SettingsScreen() {
                         className="rounded-xl py-2.5 px-3 text-sm font-medium"
                         style={{
                           backgroundColor: settings.soundPreset === preset.id ? settings.accentColor : 'var(--bg-secondary)',
-                          color: settings.soundPreset === preset.id ? '#FFFFFF' : 'var(--text-primary)',
+                          color: settings.soundPreset === preset.id ? 'var(--on-accent)' : 'var(--text-primary)',
                         }}
                       >
                         {preset.label}
@@ -690,7 +670,7 @@ export function SettingsScreen() {
                     <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
                       Couleur d'accentuation
                     </span>
-                    <label className="text-xs font-medium flex items-center gap-2 cursor-pointer" style={{ color: settings.accentColor }}>
+                    <label className="text-xs font-medium flex items-center gap-2 cursor-pointer" style={{ color: 'var(--accent-ink)' }}>
                       Modifier la palette
                       <input
                         type="color"
@@ -713,33 +693,7 @@ export function SettingsScreen() {
                         }}
                         title={p.name}
                       >
-                        {settings.accentColor === p.color && <Check size={16} color="#FFFFFF" strokeWidth={3} />}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Mode d'affichage */}
-                <div className="rounded-2xl p-4 space-y-2.5" style={{ backgroundColor: 'var(--bg-card)' }}>
-                  <span className="text-sm font-semibold block" style={{ color: 'var(--text-primary)' }}>
-                    Affichage
-                  </span>
-                  <div className="grid grid-cols-2 gap-2">
-                    {([
-                      { id: 'complete', label: 'Complet' },
-                      { id: 'minimal', label: 'Minimaliste' },
-                    ] as { id: DisplayDensity; label: string }[]).map(opt => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => void updateSettings({ displayDensity: opt.id })}
-                        className="rounded-xl py-2.5 text-xs font-semibold"
-                        style={{
-                          backgroundColor: (settings.displayDensity === 'simplified' ? 'complete' : settings.displayDensity) === opt.id ? settings.accentColor : 'var(--bg-secondary)',
-                          color: (settings.displayDensity === 'simplified' ? 'complete' : settings.displayDensity) === opt.id ? '#FFFFFF' : 'var(--text-primary)',
-                        }}
-                      >
-                        {opt.label}
+                        {settings.accentColor === p.color && <Check size={16} color={onColor(p.color)} strokeWidth={3} />}
                       </button>
                     ))}
                   </div>
@@ -764,7 +718,7 @@ export function SettingsScreen() {
                           className="rounded-xl py-2.5 text-xs font-semibold"
                           style={{
                             backgroundColor: settings.themeMode === t.id ? settings.accentColor : 'var(--bg-secondary)',
-                            color: settings.themeMode === t.id ? '#FFFFFF' : 'var(--text-primary)',
+                            color: settings.themeMode === t.id ? 'var(--on-accent)' : 'var(--text-primary)',
                           }}
                         >
                           {t.label}
@@ -789,7 +743,7 @@ export function SettingsScreen() {
                           className="rounded-xl py-2.5 text-xs font-semibold"
                           style={{
                             backgroundColor: settings.fontFamily === f.id ? settings.accentColor : 'var(--bg-secondary)',
-                            color: settings.fontFamily === f.id ? '#FFFFFF' : 'var(--text-primary)',
+                            color: settings.fontFamily === f.id ? 'var(--on-accent)' : 'var(--text-primary)',
                           }}
                         >
                           {f.label}
@@ -819,37 +773,61 @@ export function SettingsScreen() {
                   </div>
                 </div>
 
-                {/* Icône PWA */}
-                <div className="rounded-2xl p-4 space-y-2.5" style={{ backgroundColor: 'var(--bg-card)' }}>
-                  <span className="text-sm font-semibold block" style={{ color: 'var(--text-primary)' }}>
-                    Icône de l'app PWA
-                  </span>
-                  <div className="grid grid-cols-6 gap-2">
-                    {APP_ICONS.map(ic => (
-                      <button
-                        key={ic.id}
-                        type="button"
-                        onClick={() => {
-                          void updateSettings({ appIconTheme: ic.id });
-                          flashStatus(`Thème d'icône "${ic.label}" sélectionné.`);
-                        }}
-                        className="flex flex-col items-center gap-1"
-                      >
-                        <div
-                          className="flex h-11 w-11 items-center justify-center rounded-xl text-base font-bold border-2"
+                {/* Calendrier & Langue */}
+                <div className="rounded-2xl p-4 space-y-3" style={{ backgroundColor: 'var(--bg-card)' }}>
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Premier jour de la semaine</span>
+                    <div className="flex gap-1.5">
+                      {(['monday', 'sunday'] as const).map(day => (
+                        <button
+                          key={day}
+                          type="button"
+                          onClick={() => void updateSettings({ firstDayOfWeek: day })}
+                          className="rounded-lg px-3 py-1.5 text-xs font-semibold"
                           style={{
-                            backgroundColor: ic.bg,
-                            color: ic.id === 'day' ? '#000' : '#FFF',
-                            borderColor: settings.appIconTheme === ic.id ? settings.accentColor : 'var(--border-subtle)',
+                            backgroundColor: settings.firstDayOfWeek === day ? settings.accentColor : 'var(--bg-secondary)',
+                            color: settings.firstDayOfWeek === day ? 'var(--on-accent)' : 'var(--text-primary)',
                           }}
                         >
-                          {ic.glyph}
-                        </div>
-                        <span className="text-[10px]" style={{ color: 'var(--text-secondary)' }}>{ic.label}</span>
-                      </button>
-                    ))}
+                          {day === 'monday' ? 'Lundi' : 'Dimanche'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Langue</span>
+                    <div className="flex gap-1.5">
+                      {(['fr', 'en'] as const).map(lang => (
+                        <button
+                          key={lang}
+                          type="button"
+                          onClick={() => void updateSettings({ language: lang })}
+                          className="rounded-lg px-3 py-1.5 text-xs font-semibold"
+                          style={{
+                            backgroundColor: settings.language === lang ? settings.accentColor : 'var(--bg-secondary)',
+                            color: settings.language === lang ? 'var(--on-accent)' : 'var(--text-primary)',
+                          }}
+                        >
+                          {lang === 'fr' ? 'Français' : 'English'}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
+
+                {/* Réinitialiser */}
+                <button
+                  type="button"
+                  onClick={() => void handleReset()}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 font-semibold"
+                  style={{
+                    backgroundColor: confirmResetStep === 1 ? '#EF4444' : 'rgba(239, 68, 68, 0.15)',
+                    color: confirmResetStep === 1 ? '#FFFFFF' : '#EF4444',
+                  }}
+                >
+                  <Trash2 size={18} />
+                  {confirmResetStep === 1 ? "Confirmer la réinitialisation complète" : "Réinitialiser l'application"}
+                </button>
               </div>
             </>
           )}
@@ -857,7 +835,7 @@ export function SettingsScreen() {
           {/* === SOUS-PAGE : AVANCÉ === */}
           {subPage === 'advanced' && (
             <>
-              {renderSubHeader('Avancé')}
+              {renderSubHeader('IA')}
               <div className="flex-1 overflow-y-auto px-4 pb-32 space-y-4">
                 {/* IA Cloud API */}
                 <div className="rounded-2xl p-4 space-y-3" style={{ backgroundColor: 'var(--bg-card)' }}>
@@ -873,7 +851,7 @@ export function SettingsScreen() {
                         className="rounded-xl py-2 text-xs font-semibold uppercase"
                         style={{
                           backgroundColor: settings.apiProvider === p ? settings.accentColor : 'var(--bg-secondary)',
-                          color: settings.apiProvider === p ? '#FFFFFF' : 'var(--text-primary)',
+                          color: settings.apiProvider === p ? 'var(--on-accent)' : 'var(--text-primary)',
                         }}
                       >
                         {p}
@@ -896,48 +874,6 @@ export function SettingsScreen() {
                     Ce que l'IA doit savoir sur toi
                   </h4>
                   <AIProfileField />
-                </div>
-
-                {/* Calendrier & Langue */}
-                <div className="rounded-2xl p-4 space-y-3" style={{ backgroundColor: 'var(--bg-card)' }}>
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Premier jour de la semaine</span>
-                    <div className="flex gap-1.5">
-                      {(['monday', 'sunday'] as const).map(day => (
-                        <button
-                          key={day}
-                          type="button"
-                          onClick={() => void updateSettings({ firstDayOfWeek: day })}
-                          className="rounded-lg px-3 py-1.5 text-xs font-semibold"
-                          style={{
-                            backgroundColor: settings.firstDayOfWeek === day ? settings.accentColor : 'var(--bg-secondary)',
-                            color: settings.firstDayOfWeek === day ? '#FFFFFF' : 'var(--text-primary)',
-                          }}
-                        >
-                          {day === 'monday' ? 'Lundi' : 'Dimanche'}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Langue</span>
-                    <div className="flex gap-1.5">
-                      {(['fr', 'en'] as const).map(lang => (
-                        <button
-                          key={lang}
-                          type="button"
-                          onClick={() => void updateSettings({ language: lang })}
-                          className="rounded-lg px-3 py-1.5 text-xs font-semibold"
-                          style={{
-                            backgroundColor: settings.language === lang ? settings.accentColor : 'var(--bg-secondary)',
-                            color: settings.language === lang ? '#FFFFFF' : 'var(--text-primary)',
-                          }}
-                        >
-                          {lang === 'fr' ? 'Français' : 'English'}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
                 </div>
 
                 {/* Fonctionnalités 2.0 : IA et analyses, mises de côté tant qu'elles ne sont pas au point */}
@@ -976,19 +912,6 @@ export function SettingsScreen() {
                   ))}
                 </div>
 
-                {/* Réinitialiser */}
-                <button
-                  type="button"
-                  onClick={() => void handleReset()}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 font-semibold"
-                  style={{
-                    backgroundColor: confirmResetStep === 1 ? '#EF4444' : 'rgba(239, 68, 68, 0.15)',
-                    color: confirmResetStep === 1 ? '#FFFFFF' : '#EF4444',
-                  }}
-                >
-                  <Trash2 size={18} />
-                  {confirmResetStep === 1 ? "Confirmer la réinitialisation complète" : "Réinitialiser l'application"}
-                </button>
               </div>
             </>
           )}
@@ -1001,7 +924,7 @@ export function SettingsScreen() {
                 <button
                   type="button"
                   onClick={() => setRescheduleOpen(true)}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 font-semibold text-white"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 font-semibold text-[color:var(--on-accent)]"
                   style={{ backgroundColor: settings.accentColor }}
                 >
                   <Forward size={18} />
@@ -1064,7 +987,7 @@ export function SettingsScreen() {
                   <div>
                     <div className="flex justify-between text-sm mb-2">
                       <span style={{ color: 'var(--text-secondary)' }}>Budget quotidien</span>
-                      <span className="font-bold" style={{ color: settings.accentColor }}>
+                      <span className="font-bold" style={{ color: 'var(--accent-ink)' }}>
                         {settings.dailyEnergyBudget} points
                       </span>
                     </div>
@@ -1212,7 +1135,7 @@ export function SettingsScreen() {
                 <button
                   type="button"
                   onClick={() => icsInputRef.current?.click()}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 font-semibold text-white"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 font-semibold text-[color:var(--on-accent)]"
                   style={{ backgroundColor: settings.accentColor }}
                 >
                   <Upload size={18} />
@@ -1244,8 +1167,8 @@ export function SettingsScreen() {
                     type="button"
                     disabled={icsLoading || !icsUrl.trim()}
                     onClick={() => void handleSubscribeICS()}
-                    className="w-full rounded-xl py-3 font-semibold text-sm text-white"
-                    style={{ backgroundColor: icsUrl.trim() ? settings.accentColor : 'var(--bg-secondary)' }}
+                    className="w-full rounded-xl py-3 font-semibold text-sm"
+                    style={{ backgroundColor: icsUrl.trim() ? settings.accentColor : 'var(--bg-secondary)', color: icsUrl.trim() ? 'var(--on-accent)' : 'var(--text-secondary)' }}
                   >
                     {icsLoading ? 'Synchronisation...' : 'Ajouter cet abonnement'}
                   </button>
@@ -1270,7 +1193,7 @@ export function SettingsScreen() {
                           <div className="text-sm font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
                             {feed.name}
                           </div>
-                          <div className="text-[11px] truncate" style={{ color: 'var(--text-secondary)' }}>
+                          <div className="text-xs truncate" style={{ color: 'var(--text-secondary)' }}>
                             {feed.url}
                           </div>
                         </div>
@@ -1282,7 +1205,7 @@ export function SettingsScreen() {
                           style={{ backgroundColor: 'var(--bg-secondary)' }}
                           aria-label="Synchroniser"
                         >
-                          <RefreshCw size={15} style={{ color: settings.accentColor }} />
+                          <RefreshCw size={15} style={{ color: 'var(--accent-ink)' }} />
                         </button>
                         <button
                           type="button"
@@ -1303,33 +1226,21 @@ export function SettingsScreen() {
             </>
           )}
 
-          {/* === SOUS-PAGE : RAPPELS (IMPORT EN MASSE) === */}
+          {subPage === 'templates' && (
+            <>
+              {renderSubHeader('Modèles de tâches')}
+              <div className="flex-1 overflow-y-auto px-4 pb-32">
+                <TemplatesManager />
+              </div>
+            </>
+          )}
+
+          {/* === SOUS-PAGE : IMPORTER (tâches, dépenses, budget du mois) === */}
           {subPage === 'reminders' && (
             <>
-              {renderSubHeader("Ajouter plusieurs tâches")}
-              <div className="flex-1 overflow-y-auto px-4 pb-32 space-y-4">
-                <div className="rounded-2xl p-4 space-y-3" style={{ backgroundColor: 'var(--bg-card)' }}>
-                  <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
-                    Colle une liste depuis Apple Notes ou Rappels (une ligne = une tâche ajoutée à ta Boîte de réception).
-                  </p>
-                  <textarea
-                    rows={6}
-                    value={bulkRemindersText}
-                    onChange={e => setBulkRemindersText(e.target.value)}
-                    placeholder="- Appeler le dentiste&#10;- Acheter du café&#10;- Préparer la réunion"
-                    className="w-full rounded-xl p-3 outline-none resize-none"
-                    style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => void handleBulkReminders()}
-                    className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 font-semibold text-white"
-                    style={{ backgroundColor: settings.accentColor }}
-                  >
-                    <Plus size={18} />
-                    Importer dans la Boîte de réception
-                  </button>
-                </div>
+              {renderSubHeader("Importer")}
+              <div className="flex-1 overflow-y-auto scroll-touch px-4 pb-32">
+                <ImportScreen onStatus={flashStatus} />
               </div>
             </>
           )}
@@ -1382,7 +1293,7 @@ export function SettingsScreen() {
                       setCopiedShortcut(true);
                       setTimeout(() => setCopiedShortcut(false), 2000);
                     }}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-white"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-[color:var(--on-accent)]"
                     style={{ backgroundColor: settings.accentColor }}
                   >
                     <Copy size={16} />
@@ -1447,10 +1358,10 @@ function HiddenEvents({ onRestore }: { onRestore: (feedId: string) => Promise<vo
         <div key={ev.id} className="flex items-center gap-3 px-4 py-2.5" style={{ borderTop: '1px solid var(--border-subtle)' }}>
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm" style={{ color: 'var(--text-primary)' }}>{ev.title ?? 'Événement'}</div>
-            {ev.date && <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>{ev.date.split('-').reverse().join('/')}</div>}
+            {ev.date && <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>{ev.date.split('-').reverse().join('/')}</div>}
           </div>
           <button type="button" onClick={() => { setOverride(ev.id, { hidden: false }); if (ev.feedId) void onRestore(ev.feedId); }}
-            className="rounded-full px-3 py-1.5 text-[13px] font-semibold" style={{ backgroundColor: `${accent}22`, color: accent }}>
+            className="rounded-full px-3 py-1.5 text-[13px] font-semibold" style={{ backgroundColor: `${accent}22`, color: 'var(--accent-ink)' }}>
             Réafficher
           </button>
         </div>

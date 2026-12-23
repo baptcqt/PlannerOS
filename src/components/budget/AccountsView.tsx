@@ -51,8 +51,8 @@ export function AccountsView({ data, accent }: { data: Data; accent: string }) {
   };
 
   return (
-    <div className="space-y-5 px-4 pb-32 pt-2">
-      <div className="relative overflow-hidden rounded-3xl p-5 text-white" style={{ background: `linear-gradient(135deg, ${accent}, ${accent}B3)` }}>
+    <div className="space-y-5 px-4 pb-32 pt-2 rail:pb-8">
+      <div className="relative overflow-hidden rounded-3xl p-5" style={{ background: `linear-gradient(135deg, ${accent}, ${accent}B3)`, color: "var(--on-accent)" }}>
         <div className="flex items-center justify-between">
           <button type="button" onClick={() => { vibrateLight(); toggleHide(); }} className="flex h-10 w-10 items-center justify-center rounded-full bg-white/20" aria-label={hide ? 'Afficher les montants' : 'Masquer les montants'}>
             {hide ? <EyeOff size={19} /> : <Eye size={19} />}
@@ -75,21 +75,23 @@ export function AccountsView({ data, accent }: { data: Data; accent: string }) {
         </div>
       </div>
 
+      {/* iPad en paysage : les groupes de comptes deux par ligne */}
+      <div className="space-y-5 wide:grid wide:grid-cols-2 wide:items-start wide:gap-x-4 wide:gap-y-5 wide:space-y-0">
       {KIND_ORDER.map(kind => {
         const list = visible.filter(a => a.kind === kind);
         if (!list.length) return null;
         const sum = list.reduce((s, a) => s + ledger.balance(a.id), 0);
         const open = !folded.includes(kind);
         return (
-          <section key={kind}>
+          <section key={kind} className="@container">
             <button type="button" onClick={() => fold(kind)} className="mb-2 flex w-full items-center justify-between px-1">
               <span className="text-[17px] font-bold" style={{ color: 'var(--text-primary)' }}>{KIND_GROUP[kind]}</span>
-              <span className="flex items-center gap-1.5 text-[16px] font-semibold tabular-nums" style={{ color: sum < 0 ? '#FF453A' : 'var(--text-secondary)' }}>
+              <span className="flex items-center gap-1.5 text-[16px] font-semibold tabular-nums" style={{ color: sum < 0 ? 'var(--danger-ink)' : 'var(--text-secondary)' }}>
                 {money(sum)}<ChevronDown size={17} style={{ transform: open ? 'none' : 'rotate(-90deg)', transition: 'transform .2s' }} />
               </span>
             </button>
             {open && (
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-3 @[30rem]:grid-cols-3 @[44rem]:grid-cols-4">
                 {list.map(a => {
                   const b = ledger.balance(a.id);
                   const up = upcomingOf(a);
@@ -99,14 +101,14 @@ export function AccountsView({ data, accent }: { data: Data; accent: string }) {
                       <button type="button" onClick={() => { vibrateLight(); ui({ account: a.id }); }} className="block w-full text-left">
                         <AccountLogo account={a} size={38} />
                         <span className="mt-2 block truncate text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>{a.name}</span>
-                        <span className="block truncate whitespace-nowrap text-[22px] font-bold tabular-nums" style={{ color: b < 0 ? '#FF453A' : 'var(--text-primary)' }}>{money(b)}</span>
+                        <span className="block truncate whitespace-nowrap text-[22px] font-bold tabular-nums" style={{ color: b < 0 ? 'var(--danger-ink)' : 'var(--text-primary)' }}>{money(b)}</span>
                       </button>
                       {up && (
                         <button type="button" onClick={() => { vibrateLight(); ui({ account: a.id }); }}
                           className="mt-2 block w-full rounded-xl px-2.5 py-1.5 text-left"
                           style={{ backgroundColor: up.danger ? '#FF453A26' : `${accent}1F` }}>
-                          <span className="block whitespace-nowrap text-[12px] font-semibold" style={{ color: up.danger ? '#FF453A' : accent }}>{up.danger ? 'Point bas ' : ''}{format(parseISO(up.date), 'd MMM', { locale: fr })}</span>
-                          <span className="block truncate whitespace-nowrap text-[15px] font-bold tabular-nums" style={{ color: up.danger ? '#FF453A' : 'var(--text-primary)' }}>{hide ? '••' : euroShort(up.amount)}</span>
+                          <span className="block whitespace-nowrap text-[12px] font-semibold" style={{ color: up.danger ? 'var(--danger-ink)' : accent }}>{up.danger ? 'Point bas ' : ''}{format(parseISO(up.date), 'd MMM', { locale: fr })}</span>
+                          <span className="block truncate whitespace-nowrap text-[15px] font-bold tabular-nums" style={{ color: up.danger ? 'var(--danger-ink)' : 'var(--text-primary)' }}>{hide ? '••' : euroShort(up.amount)}</span>
                         </button>
                       )}
                     </div>
@@ -117,6 +119,7 @@ export function AccountsView({ data, accent }: { data: Data; accent: string }) {
           </section>
         );
       })}
+      </div>
 
       {accounts.some(a => a.hidden) && (
         <section>
@@ -142,7 +145,7 @@ export function AccountsView({ data, accent }: { data: Data; accent: string }) {
 
       <button type="button" onClick={() => { vibrateLight(); ui({ addAccount: true }); }}
         className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-[16px] font-semibold"
-        style={{ border: `1.5px dashed ${accent}88`, color: accent }}>
+        style={{ border: `1.5px dashed ${accent}88`, color: 'var(--accent-ink)' }}>
         <Plus size={19} /> Ajouter un compte
       </button>
     </div>

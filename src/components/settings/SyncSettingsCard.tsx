@@ -87,7 +87,7 @@ export function SyncSettingsCard({ onStatus }: { onStatus: (msg: string) => void
       {code ? (
         <>
           <div className="rounded-xl p-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-            <p className="text-[11px] uppercase font-semibold" style={{ color: 'var(--text-secondary)' }}>
+            <p className="text-xs uppercase font-semibold" style={{ color: 'var(--text-secondary)' }}>
               Ton code (à garder secret)
             </p>
             <div className="flex items-center justify-between gap-2 mt-1">
@@ -104,7 +104,7 @@ export function SyncSettingsCard({ onStatus }: { onStatus: (msg: string) => void
                 style={{ backgroundColor: 'var(--bg-card)' }}
                 aria-label="Copier le code"
               >
-                <Copy size={16} style={{ color: settings.accentColor }} />
+                <Copy size={16} style={{ color: 'var(--accent-ink)' }} />
               </button>
             </div>
           </div>
@@ -123,7 +123,7 @@ export function SyncSettingsCard({ onStatus }: { onStatus: (msg: string) => void
               type="button"
               disabled={syncStatus.state === 'syncing'}
               onClick={() => void handleSyncNow()}
-              className="flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-white disabled:opacity-60"
+              className="flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-[color:var(--on-accent)] disabled:opacity-60"
               style={{ backgroundColor: settings.accentColor }}
             >
               <RefreshCw size={16} /> Synchroniser
@@ -155,7 +155,7 @@ export function SyncSettingsCard({ onStatus }: { onStatus: (msg: string) => void
             <button
               type="button"
               onClick={handleJoin}
-              className="rounded-xl py-3 text-sm font-semibold text-white"
+              className="rounded-xl py-3 text-sm font-semibold text-[color:var(--on-accent)]"
               style={{ backgroundColor: settings.accentColor }}
             >
               Relier cet appareil
@@ -175,7 +175,7 @@ export function SyncSettingsCard({ onStatus }: { onStatus: (msg: string) => void
           <button
             type="button"
             onClick={handleCreate}
-            className="flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-white"
+            className="flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-[color:var(--on-accent)]"
             style={{ backgroundColor: settings.accentColor }}
           >
             <RefreshCw size={16} /> Activer

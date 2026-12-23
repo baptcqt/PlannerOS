@@ -23,7 +23,7 @@ export function BudgetSettingsSheet({ open, onClose }: { open: boolean; onClose:
   const header = (
     <div className="flex items-center gap-2 px-4 pb-2">
       {view.kind !== 'home' && (
-        <button type="button" onClick={() => setView({ kind: 'home' })} className="-ml-1 p-1" style={{ color: accent }} aria-label="Retour">
+        <button type="button" onClick={() => setView({ kind: 'home' })} className="-ml-1 p-1" style={{ color: 'var(--accent-ink)' }} aria-label="Retour">
           <ChevronLeft size={24} />
         </button>
       )}
@@ -117,20 +117,20 @@ function CardEditor({ card, accent, onSave, onDelete }: { card: Card; accent: st
           <div className="grid grid-cols-7 gap-1.5">
             {Array.from({ length: 31 }, (_, i) => i + 1).map(d => (
               <button key={d} type="button" onClick={() => setDay(d)} className="aspect-square rounded-full text-[14px] font-semibold tabular-nums"
-                style={day === d ? { backgroundColor: accent, color: '#FFFFFF' } : { color: 'var(--text-primary)' }}>{d}</button>
+                style={day === d ? { backgroundColor: accent, color: 'var(--on-accent)' } : { color: 'var(--text-primary)' }}>{d}</button>
             ))}
           </div>
           <button type="button" onClick={() => setDay('last')} className="mt-2 w-full rounded-xl py-2.5 text-[14px] font-semibold"
-            style={day === 'last' ? { backgroundColor: accent, color: '#FFFFFF' } : { backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
+            style={day === 'last' ? { backgroundColor: accent, color: 'var(--on-accent)' } : { backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
             Dernier jour du mois
           </button>
         </div>
       )}
       <button type="button" disabled={!valid} onClick={() => onSave({ id: card.id, name: name.trim(), deferred, debitDay: deferred ? day : undefined })}
-        className="w-full rounded-2xl py-3.5 text-[16px] font-bold text-white disabled:opacity-40" style={{ backgroundColor: accent }}>Enregistrer</button>
+        className="w-full rounded-2xl py-3.5 text-[16px] font-bold text-[color:var(--on-accent)] disabled:opacity-40" style={{ backgroundColor: accent }}>Enregistrer</button>
       {onDelete && (
         <button type="button" onClick={onDelete} className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-[15px] font-semibold"
-          style={{ backgroundColor: 'var(--bg-secondary)', color: '#FF453A' }}><Trash2 size={17} /> Supprimer la carte</button>
+          style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--danger-ink)' }}><Trash2 size={17} /> Supprimer la carte</button>
       )}
     </div>
   );
@@ -179,7 +179,7 @@ function CategoryEditor({ cat, accent, onSave }: { cat: Category; accent: string
         <div className="mt-2 flex gap-2">
           <input value={newSub} onChange={e => setNewSub(e.target.value)} onKeyDown={e => e.key === 'Enter' && addSub()} placeholder="Ajouter une sous-catégorie"
             className="min-w-0 flex-1 rounded-xl px-3 py-2.5 text-[14px] outline-none" style={inputStyle} />
-          <button type="button" onClick={addSub} className="rounded-xl px-3" style={{ backgroundColor: `${accent}22`, color: accent }} aria-label="Ajouter"><Plus size={18} /></button>
+          <button type="button" onClick={addSub} className="rounded-xl px-3" style={{ backgroundColor: `${accent}22`, color: 'var(--accent-ink)' }} aria-label="Ajouter"><Plus size={18} /></button>
         </div>
       </div>
       <button type="button" onClick={() => setHidden(!hidden)} className="flex w-full items-center gap-2 rounded-xl px-4 py-3 text-[15px]"
@@ -188,7 +188,7 @@ function CategoryEditor({ cat, accent, onSave }: { cat: Category; accent: string
       </button>
       {hidden && <p className="px-1 text-[12px] leading-snug" style={{ color: 'var(--text-secondary)' }}>Masquée : elle ne s'affiche plus à la saisie ni dans l'assistant, et son budget ne compte plus. Ses dépenses passées restent dans Budget et Stats.</p>}
       <button type="button" disabled={!name.trim()} onClick={() => onSave({ ...cat, name: name.trim(), icon, color, subcategories: subs, hidden })}
-        className="w-full rounded-2xl py-3.5 text-[16px] font-bold text-white disabled:opacity-40" style={{ backgroundColor: accent }}>Enregistrer</button>
+        className="w-full rounded-2xl py-3.5 text-[16px] font-bold text-[color:var(--on-accent)] disabled:opacity-40" style={{ backgroundColor: accent }}>Enregistrer</button>
     </div>
   );
 }

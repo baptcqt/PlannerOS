@@ -24,7 +24,7 @@ const TABS: TabConfig[] = [
   { id: 'settings', labelFr: 'Paramètres', labelEn: 'Settings', icon: Settings },
 ];
 
-export function BottomNav() {
+function useNav() {
   const { activeTab, setActiveTab, settings, openCreateModal, selectedDate } = useAppStore(
     useShallow(state => ({
       activeTab: state.activeTab,
@@ -35,14 +35,10 @@ export function BottomNav() {
     }))
   );
   const { vibrateLight, vibrateMedium } = useHaptics();
-
-  const visibleTabs = TABS;
-
   const handleTabPress = (tabId: TabId) => {
     vibrateLight();
     setActiveTab(tabId);
   };
-
   const handleFabPress = () => {
     vibrateMedium();
     if (activeTab === 'budget') {
@@ -55,10 +51,16 @@ export function BottomNav() {
       openCreateModal({ date: selectedDate });
     }
   };
+  return { activeTab, settings, handleTabPress, handleFabPress };
+}
+
+export function BottomNav() {
+  const { activeTab, settings, handleTabPress, handleFabPress } = useNav();
+  const visibleTabs = TABS;
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-40 pointer-events-none flex justify-center pb-safe">
-      <div className="w-full max-w-md px-4 mb-3 flex items-center gap-2.5 pointer-events-auto">
+    <div className="fixed bottom-0 left-0 right-0 z-40 pointer-events-none flex justify-center pb-safe rail:hidden">
+      <div className="w-full max-w-[28rem] px-4 mb-3 flex items-center gap-2.5 pointer-events-auto">
         {/* Pilule de navigation gauche */}
         <nav
           aria-label="Navigation principale"
@@ -90,14 +92,14 @@ export function BottomNav() {
                   size={20}
                   strokeWidth={isActive ? 2.3 : 1.8}
                   style={{
-                    color: isActive ? settings.accentColor : 'var(--text-primary)',
+                    color: isActive ? 'var(--accent-ink)' : 'var(--text-primary)',
                     opacity: isActive ? 1 : 0.78,
                   }}
                 />
                 <span
-                  className="text-[10px] font-medium leading-tight"
+                  className="text-[11px] font-medium leading-tight"
                   style={{
-                    color: isActive ? settings.accentColor : 'var(--text-primary)',
+                    color: isActive ? 'var(--accent-ink)' : 'var(--text-primary)',
                     opacity: isActive ? 1 : 0.78,
                   }}
                 >
@@ -121,9 +123,44 @@ export function BottomNav() {
           }}
           aria-label={activeTab === 'budget' ? 'Ajouter une dépense' : 'Ajouter une tâche'}
         >
-          <Plus size={28} className="text-white" strokeWidth={2.5} />
+          <Plus size={28} className="text-[color:var(--on-accent)]" strokeWidth={2.5} />
         </motion.button>
       </div>
     </div>
+  );
+}
+
+/**
+ * iPad (dès 700 px de large) : navigation en colonne à gauche, comme les apps iPadOS. Le bouton + est en haut,
+ * à portée du pouce gauche ; les onglets dessous. Remplace la barre du bas, qui recouvrait le contenu.
+ */
+export function SideRail() {
+  const { activeTab, settings, handleTabPress, handleFabPress } = useNav();
+  return (
+    <nav aria-label="Navigation latérale" className="fixed left-0 top-0 bottom-0 z-40 hidden w-[88px] flex-col items-center gap-2 pt-safe pb-safe rail:flex"
+      style={{ backgroundColor: 'var(--bg-card)', borderRight: '1px solid var(--border-subtle)' }}>
+      <motion.button type="button" onClick={handleFabPress} whileTap={{ scale: 0.9 }}
+        className="mt-4 mb-3 flex h-[56px] w-[56px] items-center justify-center rounded-2xl"
+        style={{ backgroundColor: settings.accentColor, boxShadow: `0 6px 20px ${settings.accentColor}55` }}
+        aria-label={activeTab === 'budget' ? 'Ajouter une dépense' : 'Ajouter une tâche'}>
+        <Plus size={28} className="text-[color:var(--on-accent)]" strokeWidth={2.5} />
+      </motion.button>
+      {TABS.map(tab => {
+        const isActive = activeTab === tab.id;
+        const Icon = tab.icon;
+        const color = isActive ? 'var(--accent-ink)' : 'var(--text-primary)';
+        return (
+          <motion.button key={tab.id} type="button" onClick={() => handleTabPress(tab.id)} whileTap={{ scale: 0.92 }}
+            aria-current={isActive ? 'page' : undefined}
+            className="flex w-[72px] flex-col items-center gap-1 rounded-2xl py-2.5"
+            style={{ backgroundColor: isActive ? `${settings.accentColor}22` : 'transparent' }}>
+            <Icon size={24} strokeWidth={isActive ? 2.3 : 1.8} style={{ color, opacity: isActive ? 1 : 0.78 }} />
+            <span className="text-xs font-medium leading-tight" style={{ color, opacity: isActive ? 1 : 0.78 }}>
+              {settings.language === 'en' ? tab.labelEn : tab.labelFr}
+            </span>
+          </motion.button>
+        );
+      })}
+    </nav>
   );
 }

@@ -44,6 +44,13 @@ export interface PushStore {
   /** Retire atomiquement et renvoie les rappels arrivés à échéance. */
   claimDue(now: number, limit: number): Promise<DueReminder[]>;
   syncGetAll(spaceId: string): Promise<Record<string, SyncRecord>>;
+  /** Seulement ces tâches (évite de relire tout l'espace) */
+  syncGetMany(spaceId: string, ids: string[]): Promise<Record<string, SyncRecord>>;
+  syncCount(spaceId: string): Promise<number>;
+  /** Heure serveur de la dernière écriture dans l'espace (null : inconnue) */
+  syncVersion(spaceId: string): Promise<number | null>;
+  /** Note une heure d'écriture ; ne recule jamais */
+  syncTouch(spaceId: string, at: number): Promise<void>;
   syncPut(spaceId: string, records: Record<string, SyncRecord>): Promise<void>;
   /** Adresse calendrier (lecture seule) : jeton → espace, et espace → jeton */
   feedGetSpace(token: string): Promise<string | null>;
@@ -68,6 +75,7 @@ const key = {
   rem: (id: string) => `planneros:rem:${id}`,
   due: 'planneros:due',
   sync: (id: string) => `planneros:sync:${id}`,
+  syncVersions: 'planneros:syncversions',
   feed: (token: string) => `planneros:feed:${token}`,
   feedOf: (space: string) => `planneros:feedof:${space}`,
 };
@@ -122,9 +130,33 @@ class RedisStore implements PushStore {
     return (await this.redis.hgetall<Record<string, SyncRecord>>(key.sync(spaceId))) ?? {};
   }
 
+  async syncGetMany(spaceId: string, ids: string[]) {
+    if (!ids.length) return {};
+    const found = await this.redis.hmget<Record<string, SyncRecord | null>>(key.sync(spaceId), ...ids);
+    return Object.fromEntries(Object.entries(found ?? {}).filter((e): e is [string, SyncRecord] => e[1] !== null));
+  }
+
+  async syncCount(spaceId: string) {
+    return this.redis.hlen(key.sync(spaceId));
+  }
+
+  async syncVersion(spaceId: string) {
+    const v = await this.redis.zscore(key.syncVersions, spaceId);
+    return v === null ? null : Number(v);
+  }
+
+  async syncTouch(spaceId: string, at: number) {
+    await this.redis.zadd(key.syncVersions, { gt: true }, { score: at, member: spaceId });
+  }
+
   async syncPut(spaceId: string, records: Record<string, SyncRecord>) {
+    const list = Object.values(records);
     const tx = this.redis.multi();
-    if (Object.keys(records).length > 0) tx.hset(key.sync(spaceId), records);
+    if (list.length > 0) {
+      tx.hset(key.sync(spaceId), records);
+      // Même transaction : la version n'est jamais en retard sur les données
+      tx.zadd(key.syncVersions, { gt: true }, { score: Math.max(...list.map(r => r.receivedAt)), member: spaceId });
+    }
     tx.expire(key.sync(spaceId), SYNC_TTL_SECONDS);
     await tx.exec();
   }
@@ -259,8 +291,28 @@ class MemoryStore implements PushStore {
     return { ...(this.spaces.get(spaceId) ?? {}) };
   }
 
+  private versions = new Map<string, number>();
+
+  async syncGetMany(spaceId: string, ids: string[]) {
+    const all = this.spaces.get(spaceId) ?? {};
+    return Object.fromEntries(ids.filter(id => all[id]).map(id => [id, all[id]]));
+  }
+
+  async syncCount(spaceId: string) {
+    return Object.keys(this.spaces.get(spaceId) ?? {}).length;
+  }
+
+  async syncVersion(spaceId: string) {
+    return this.versions.get(spaceId) ?? null;
+  }
+
+  async syncTouch(spaceId: string, at: number) {
+    this.versions.set(spaceId, Math.max(at, this.versions.get(spaceId) ?? 0));
+  }
+
   async syncPut(spaceId: string, records: Record<string, SyncRecord>) {
     this.spaces.set(spaceId, { ...(this.spaces.get(spaceId) ?? {}), ...records });
+    for (const r of Object.values(records)) await this.syncTouch(spaceId, r.receivedAt);
   }
 
   private vapid: VapidKeyPair | null = null;

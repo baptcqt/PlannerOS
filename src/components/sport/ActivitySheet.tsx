@@ -126,7 +126,7 @@ export function ActivitySheet() {
 
   const chip = (active: boolean) => ({
     backgroundColor: active ? accent : 'var(--bg-secondary)',
-    color: active ? '#FFFFFF' : 'var(--text-primary)',
+    color: active ? 'var(--on-accent)' : 'var(--text-primary)',
   });
   const label = 'mb-2 text-xs font-semibold uppercase';
 
@@ -230,7 +230,7 @@ export function ActivitySheet() {
               </div>
             ))}
             {[['Photothèque', ImagePlus, false], ['Prendre', Camera, true]].map(([l, Icon, cam]) => (
-              <label key={String(l)} className="flex h-20 w-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-semibold"
+              <label key={String(l)} className="flex h-20 w-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold"
                 style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)', opacity: adding ? 0.5 : 1 }}>
                 {(() => { const I = Icon as typeof Camera; return <I size={20} color={accent} />; })()}
                 {String(l)}
@@ -248,7 +248,7 @@ export function ActivitySheet() {
         </div>
 
         <button type="button" onClick={save} disabled={future}
-          className="w-full rounded-2xl py-3.5 text-[15px] font-bold disabled:opacity-40" style={{ backgroundColor: accent, color: '#FFFFFF' }}>
+          className="w-full rounded-2xl py-3.5 text-[15px] font-bold disabled:opacity-40" style={{ backgroundColor: accent, color: 'var(--on-accent)' }}>
           {form?.w ? 'Enregistrer' : "Ajouter l'activité"}
         </button>
         {form?.w && (

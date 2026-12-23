@@ -1,7 +1,7 @@
 // POST /api/push/sync : enregistre l'abonnement push d'un appareil et remplace
 // la liste de ses rappels à venir (l'app la renvoie à chaque modification).
-import { handle, json, parseSubscription, readJson, subscriptionId } from '../_lib/push.js';
-import { getStore, type StoredReminder } from '../_lib/store.js';
+import { handle, json, parseSubscription, readJson, subscriptionId } from '../push.js';
+import { getStore, type StoredReminder } from '../store.js';
 
 const MAX_REMINDERS = 500;
 

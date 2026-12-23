@@ -1,10 +1,11 @@
 // Racine de l'application Routine (clone complet Structured PWA)
+import { inkOn, onColor } from '@/lib/contrast';
 import { seedSettings, applyRemoteSettings, watchSettings } from '@/lib/settingsSync';
 import { getFeeds, usePrefs } from '@/lib/prefs';
 import type { CalendarFeed } from '@/types';
 import { AIBubble } from '@/components/layout/AIBubble';
 import { useEffect, lazy, Suspense } from 'react';
-import { AnimatePresence } from 'framer-motion';
+import { AnimatePresence, MotionConfig } from 'framer-motion';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { AgendaScreen } from '@/components/agenda/AgendaScreen';
@@ -34,8 +35,13 @@ const MovementSheet = lazyWithReload(() => import('@/components/budget/MovementS
 const AIScreen = lazyWithReload(() => import('@/components/ai/AIScreen'), m => m.AIScreen);
 const SettingsScreen = lazyWithReload(() => import('@/components/settings/SettingsScreen'), m => m.SettingsScreen);
 const RescheduleScreen = lazyWithReload(() => import('@/components/reschedule/RescheduleScreen'), m => m.RescheduleScreen);
-import { BottomNav } from '@/components/layout/BottomNav';
+import { BottomNav, SideRail } from '@/components/layout/BottomNav';
+import { QueueScreen } from '@/components/queue/QueueScreen';
 import { TaskModal } from '@/components/task/TaskModal';
+import { SharedTaskSheet } from '@/components/task/SharedTaskSheet';
+import { readShareHash } from '@/lib/share';
+import { readInviteHash, startShared } from '@/lib/shared';
+import { SharedCalendarSheet } from '@/components/agenda/SharedCalendarSheet';
 import { FocusTimer } from '@/components/focus/FocusTimer';
 import { ReminderCenter } from '@/components/layout/ReminderCenter';
 import { SyncManager } from '@/components/layout/SyncManager';
@@ -129,6 +135,14 @@ export function App() {
         window.history.replaceState({}, '', window.location.pathname);
       }
 
+      // Tâche reçue par lien (#tache=…) : aperçu avant d'ajouter
+      readShareHash();
+      window.addEventListener('hashchange', readShareHash);
+      // Calendriers partagés : synchro, et invitation reçue par lien (#calendrier=…)
+      startShared();
+      readInviteHash();
+      window.addEventListener('hashchange', readInviteHash);
+
       // Lien d'une notification « Fais le point » : ouvrir directement Replanifier
       if (params.get('replanifier')) {
         setRescheduleOpen(true);
@@ -170,6 +184,9 @@ export function App() {
       document.querySelector('meta[name="theme-color"]')?.setAttribute('content', resolved === 'light' ? '#F2F2F7' : '#000000');
       document.documentElement.setAttribute('data-font', settings.fontFamily);
       document.documentElement.style.setProperty('--accent-color', settings.accentColor);
+      // Lisibilité de l'accent (audit) : texte posé dessus (blanc ou noir) et version « encre » pour écrire avec
+      document.documentElement.style.setProperty('--on-accent', onColor(settings.accentColor));
+      document.documentElement.style.setProperty('--accent-ink', inkOn(settings.accentColor, resolved === 'light' ? '#D8D8DC' : '#3A3A3C'));
     };
 
     applyTheme();
@@ -190,8 +207,10 @@ export function App() {
   }, [activeTab]);
 
   return (
+    // « Réduire les animations » d'iOS respecté aussi par les animations JS (audit ui-ux-pro-max)
+    <MotionConfig reducedMotion="user">
     <div
-      className="fixed top-0 left-0 right-0 w-full mx-auto max-w-md overflow-hidden flex flex-col"
+      className="fixed top-0 left-0 right-0 w-full mx-auto max-w-md overflow-hidden flex flex-col rail:left-[88px] rail:w-auto"
       style={{ backgroundColor: 'var(--bg-app)', height: '100%' }}
     >
       <main className="flex-1 h-full overflow-hidden">
@@ -207,11 +226,14 @@ export function App() {
 
       {/* Barre de navigation flottante + FAB */}
       <BottomNav />
+      <SideRail />
       <AIBubble />
       <Suspense fallback={null}>{activeTab === 'budget' && <MovementSheet />}</Suspense>
 
       {/* Modale de création / édition */}
       <TaskModal />
+      <SharedTaskSheet />
+      <SharedCalendarSheet />
 
       {/* Replanification par swipe cards */}
       <AnimatePresence>
@@ -232,11 +254,15 @@ export function App() {
       {/* Bravo quand une tâche est finie en avance */}
       <CelebrationToast />
 
+      {/* Mode File (micro-tâches une par une) */}
+      <QueueScreen />
+
       {/* Minuteur Focus plein écran */}
       <AnimatePresence>
         <FocusTimer />
       </AnimatePresence>
     </div>
+    </MotionConfig>
   );
 }
 

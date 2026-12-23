@@ -326,7 +326,7 @@ export function RescheduleScreen({ onClose }: { onClose: () => void }) {
               className="mb-4 flex h-20 w-20 items-center justify-center rounded-full"
               style={{ backgroundColor: `${settings.accentColor}22` }}
             >
-              <Check size={40} style={{ color: settings.accentColor }} />
+              <Check size={40} style={{ color: 'var(--accent-ink)' }} />
             </div>
             <h2 className="text-xl font-bold mb-2" style={{ color: 'var(--text-primary)' }}>
               Tout est à jour !
@@ -337,7 +337,7 @@ export function RescheduleScreen({ onClose }: { onClose: () => void }) {
             <button
               type="button"
               onClick={onClose}
-              className="rounded-full px-6 py-3 font-semibold text-white"
+              className="rounded-full px-6 py-3 font-semibold text-[color:var(--on-accent)]"
               style={{ backgroundColor: settings.accentColor }}
             >
               Retour à l'agenda
@@ -425,8 +425,8 @@ export function RescheduleScreen({ onClose }: { onClose: () => void }) {
             className="flex w-full items-center justify-center gap-2 rounded-full py-4 min-h-[52px]"
             style={{ backgroundColor: settings.accentColor }}
           >
-            <Sparkles size={18} className="text-white" />
-            <span className="font-semibold text-white">
+            <Sparkles size={18} className="text-[color:var(--on-accent)]" />
+            <span className="font-semibold text-[color:var(--on-accent)]">
               Replanifie ta journée en un seul tap
             </span>
           </motion.button>

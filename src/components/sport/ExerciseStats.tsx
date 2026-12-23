@@ -104,10 +104,10 @@ function ExerciseDetail({ ex, onClose }: { ex: ExerciseInfo | null; onClose: () 
                 <button key={m.id} type="button" onClick={() => setMetricId(m.id)}
                   className="flex flex-shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold"
                   style={{
-                    backgroundColor: on ? accent : 'var(--bg-secondary)', color: on ? '#FFFFFF' : 'var(--text-primary)',
+                    backgroundColor: on ? accent : 'var(--bg-secondary)', color: on ? 'var(--on-accent)' : 'var(--text-primary)',
                     boxShadow: up ? `inset 0 0 0 2px ${GREEN}` : undefined,
                   }}>
-                  {up && <ArrowUp size={12} strokeWidth={3} color={on ? '#FFFFFF' : GREEN} />}
+                  {up && <ArrowUp size={12} strokeWidth={3} color={on ? 'var(--on-accent)' : GREEN} />}
                   {m.label}
                 </button>
               );
@@ -169,7 +169,7 @@ export function ExerciseStats({ exercises, openKey, onOpen }: { exercises: Exerc
   if (!exercises.length) return null;
   const chip = (on: boolean, label: string, onClick: () => void) => (
     <button key={label} type="button" onClick={onClick} className="flex-shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold"
-      style={{ backgroundColor: on ? accent : 'var(--bg-secondary)', color: on ? '#FFFFFF' : 'var(--text-primary)' }}>
+      style={{ backgroundColor: on ? accent : 'var(--bg-secondary)', color: on ? 'var(--on-accent)' : 'var(--text-primary)' }}>
       {label}
     </button>
   );
@@ -177,7 +177,7 @@ export function ExerciseStats({ exercises, openKey, onOpen }: { exercises: Exerc
   return (
     <div className="rounded-2xl" style={{ backgroundColor: 'var(--bg-card)' }}>
       <button type="button" onClick={() => setExpanded(v => !v)} className="flex w-full items-center gap-3 p-4 text-left">
-        <BarChart3 size={18} style={{ color: accent }} />
+        <BarChart3 size={18} style={{ color: 'var(--accent-ink)' }} />
         <span className="flex-1 text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>Statistiques par exercice</span>
         <ChevronDown size={16} className="transition-transform" style={{ color: 'var(--text-secondary)', transform: expanded ? 'rotate(180deg)' : 'none' }} />
       </button>

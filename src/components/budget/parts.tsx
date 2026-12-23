@@ -98,7 +98,7 @@ export function DebitRow({ card, own, delta, first, onClick }: { card?: Account 
         <span className="block truncate text-[16px] font-medium" style={{ color: 'var(--text-primary)' }}>Prélèvement carte</span>
         <span className="block truncate text-[13px]" style={{ color: 'var(--text-secondary)' }}>{own ? 'Achats du mois réglés' : card?.name ?? 'Carte'}</span>
       </span>
-      <span className="whitespace-nowrap text-[16px] font-semibold tabular-nums" style={{ color: delta >= 0 ? '#30D158' : '#FF453A' }}>{euro(delta, delta > 0)}</span>
+      <span className="whitespace-nowrap text-[16px] font-semibold tabular-nums" style={{ color: delta >= 0 ? 'var(--success-ink)' : 'var(--danger-ink)' }}>{euro(delta, delta > 0)}</span>
     </button>
   );
 }
@@ -113,8 +113,8 @@ export function DayGroup({ day, ms, totals, children }: { day: string; ms?: Move
         <span className="min-w-0 truncate whitespace-nowrap text-[14px] font-semibold first-letter:uppercase" style={{ color: 'var(--text-primary)' }}>{dayLabel(day)}</span>
         {/* Date sur une ligne ; entrées et sorties empilées (sorties d'abord), alignées à droite */}
         <span className="flex flex-shrink-0 flex-col items-end text-[13px] font-semibold tabular-nums leading-snug">
-          {out > 0 && <span className="whitespace-nowrap"><span style={{ color: '#FF453A' }}>SORTIES</span> <span style={{ color: 'var(--text-primary)' }}>{euro(out)}</span></span>}
-          {inn > 0 && <span className="whitespace-nowrap"><span style={{ color: '#30D158' }}>ENTRÉES</span> <span style={{ color: 'var(--text-primary)' }}>{euro(inn)}</span></span>}
+          {out > 0 && <span className="whitespace-nowrap"><span style={{ color: 'var(--danger-ink)' }}>SORTIES</span> <span style={{ color: 'var(--text-primary)' }}>{euro(out)}</span></span>}
+          {inn > 0 && <span className="whitespace-nowrap"><span style={{ color: 'var(--success-ink)' }}>ENTRÉES</span> <span style={{ color: 'var(--text-primary)' }}>{euro(inn)}</span></span>}
         </span>
       </div>
       {children}
@@ -153,7 +153,7 @@ export function SignToggle({ value, onChange, size = 44 }: { value: string; onCh
     <button type="button" aria-label={neg ? 'Montant négatif : passer en positif' : 'Passer en négatif'} aria-pressed={neg}
       onPointerDown={e => e.preventDefault()} onClick={() => onChange(toggleSignText(value))}
       className="flex flex-shrink-0 items-center justify-center rounded-xl text-[17px] font-bold tabular-nums"
-      style={{ width: size, height: size, backgroundColor: neg ? '#FF453A26' : 'var(--bg-card)', color: neg ? '#FF453A' : 'var(--text-secondary)' }}>
+      style={{ width: size, height: size, backgroundColor: neg ? '#FF453A26' : 'var(--bg-card)', color: neg ? 'var(--danger-ink)' : 'var(--text-secondary)' }}>
       {neg ? '−' : '+'}/{neg ? '+' : '−'}
     </button>
   );

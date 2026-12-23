@@ -2,10 +2,13 @@
 import { recoverFocusLogs, republishFocusLogs, useFocusTotals, type FocusLog } from '@/lib/focusLogs';
 import { getOverride } from '@/lib/prefs';
 import { create } from 'zustand';
+import { useQueueStore } from './useQueueStore';
 import { subscribeWithSelector } from 'zustand/middleware';
 import type { TaskItem, AppSettings, TabId, TaskDraft } from '@/types';
-import { db, initDemoData, getSettings, saveSettings, DEFAULT_SETTINGS } from '@/lib/db';
+import { ensureAnchors, ANCHOR_COLORS } from '@/lib/anchors';
+import { db, getSettings, saveSettings, DEFAULT_SETTINGS } from '@/lib/db';
 import { generateId, toLocalDateStr, isSubtaskDone } from '@/lib/dateUtils';
+import { isQueued, isSolo } from '@/lib/queue';
 import { guessIcon, guessColor } from '@/lib/nlp';
 
 interface AppState {
@@ -218,6 +221,12 @@ export const useAppStore = create<AppState>()(
 
     updateTask: async (id, updates) => {
       const baseId = id.includes('__') ? id.split('__')[0] : id;
+      // Tâche sans étapes mise dans la file : renommée → son étape aussi ; planifiée → elle quitte la file
+      const cur = get().tasks.find(t => t.id === baseId);
+      if (cur && isSolo(cur) && !updates.subtasks) {
+        if (updates.date) updates = { ...updates, subtasks: [], queued: undefined };
+        else if (updates.title && updates.title !== cur.title) updates = { ...updates, subtasks: [{ ...cur.subtasks[0], title: updates.title }] };
+      }
       await db.tasks.update(baseId, updates);
       set(state => ({
         tasks: state.tasks.map(t =>
@@ -402,10 +411,12 @@ export const useAppStore = create<AppState>()(
         recurrenceDays: original.recurrenceDays,
         alerts: original.alerts,
         energyLevel: original.energyLevel,
-        subtasks: original.subtasks,
+        subtasks: original.subtasks.filter(s => !s.solo),
         categoryId: original.categoryId,
+        sharedCal: original.sharedCal,
         templateId: original.templateId,
         fixedTime: original.fixedTime,
+        queued: original.queued ?? isQueued(original, toLocalDateStr()),
         ...prefill,
       };
       // Avec un pré-remplissage (ex. « Planifier » depuis la Boîte), on ouvre
@@ -448,6 +459,16 @@ export const useAppStore = create<AppState>()(
         if (guessed !== '#3B82F6') color = guessed;
       }
 
+      // Réveil / coucher : leur couleur leur est réservée
+      const anchor = taskDraft.id ? get().tasks.find(t => t.id === taskDraft.id)?.anchor : undefined;
+      if (anchor) color = ANCHOR_COLORS[anchor];
+
+      // Tâche seule dans la file, toujours sans étapes : elle garde son étape « solo » (renommée avec elle)
+      const orig = taskDraft.id ? get().tasks.find(t => t.id === taskDraft.id) : undefined;
+      // Calendrier partagé : la tâche garde toujours une date (la boîte est personnelle)
+      if (taskDraft.sharedCal && !taskDraft.date) taskDraft.date = orig?.date ?? toLocalDateStr();
+      const keepSolo = orig && isSolo(orig) && taskDraft.subtasks.length === 0 && !taskDraft.date;
+
       if (taskDraft.id) {
         await get().updateTask(taskDraft.id, {
           title: taskDraft.title,
@@ -462,12 +483,19 @@ export const useAppStore = create<AppState>()(
           recurrenceDays: taskDraft.recurrence === 'custom' ? taskDraft.recurrenceDays : undefined,
           alerts: taskDraft.alerts,
           energyLevel: taskDraft.energyLevel,
-          subtasks: taskDraft.subtasks,
+          subtasks: keepSolo ? [{ ...orig!.subtasks[0], title: taskDraft.title }] : taskDraft.subtasks,
           categoryId: taskDraft.categoryId,
           templateId: taskDraft.templateId,
           fixedTime: taskDraft.fixedTime || undefined,
+          ...(taskDraft.queued !== undefined && !taskDraft.sharedCal ? { queued: taskDraft.queued } : {}),
           ...(taskDraft.sportFor ? { sportFor: taskDraft.sportFor } : {}),
         });
+        // Tâche perso mise dans un calendrier partagé : nouvel identifiant, l'ancienne est retirée de l'espace perso
+        const saved = get().tasks.find(t => t.id === taskDraft.id);
+        if (saved && taskDraft.sharedCal && !saved.sharedCal) {
+          await get().addTask({ ...saved, sharedCal: taskDraft.sharedCal, queued: undefined, updatedAt: undefined });
+          await get().deleteTask(saved.id);
+        }
       } else {
         await get().addTask({
           title: taskDraft.title,
@@ -486,9 +514,11 @@ export const useAppStore = create<AppState>()(
           energyLevel: taskDraft.energyLevel,
           subtasks: taskDraft.subtasks,
           sportFor: taskDraft.sportFor,
+          sharedCal: taskDraft.sharedCal,
           categoryId: taskDraft.categoryId,
           templateId: taskDraft.templateId,
           fixedTime: taskDraft.fixedTime || undefined,
+          ...(taskDraft.queued ? { queued: true } : {}),
           source: 'user',
         });
       }
@@ -500,6 +530,13 @@ export const useAppStore = create<AppState>()(
       const baseId = taskId.includes('__') ? taskId.split('__')[0] : taskId;
       const occurrenceDate = date ?? (taskId.includes('__') ? taskId.split('__')[1] : null);
       const task = get().tasks.find(t => t.id === baseId);
+      // Tâche à étapes (récurrente ou pas) : le Focus devient le cockpit, une étape à la fois,
+      // avec le minuteur du créneau (temps restant / durée complète) si la tâche a une heure
+      if (task && task.subtasks.length > 0) {
+        const d = occurrenceDate ?? task.date ?? toLocalDateStr();
+        useQueueStore.getState().openQueue(null, task.id, d, !!task.startTime && !task.isAllDay);
+        return;
+      }
       set({
         focusTaskId: baseId,
         focusDate: occurrenceDate ?? task?.date ?? toLocalDateStr(),
@@ -529,7 +566,7 @@ export const useAppStore = create<AppState>()(
       const { tasks, settings } = get();
       const focusLogs = await db.focusLogs.toArray();
       // La clé API n'est pas exportée : le fichier peut être partagé sans risque
-      const data = { tasks, settings: { ...settings, apiKey: '', syncCode: null }, focusLogs, exportedAt: new Date().toISOString() };
+      const data = { tasks: tasks.filter(t => !t.sharedCal), settings: { ...settings, apiKey: '', syncCode: null, sharedCalendars: [] }, focusLogs, exportedAt: new Date().toISOString() };
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -560,6 +597,7 @@ export const useAppStore = create<AppState>()(
           apiKey: data.settings.apiKey || current.apiKey,
           pushEnabled: current.pushEnabled,
           syncCode: current.syncCode,
+          sharedCalendars: current.sharedCalendars,
         };
         await saveSettings(merged);
         set({ settings: merged });
@@ -570,6 +608,7 @@ export const useAppStore = create<AppState>()(
     resetData: async () => {
       await db.tasks.clear();
       await db.deletions.clear();
+      await db.shared.clear();
       await db.focusLogs.clear();
       await republishFocusLogs();
       await useFocusTotals.getState().refresh();
@@ -581,14 +620,14 @@ export const useAppStore = create<AppState>()(
         // ignore
       }
       await saveSettings(DEFAULT_SETTINGS);
-      await initDemoData(true);
+      await ensureAnchors();
       const tasks = await db.tasks.toArray();
       set({ tasks, settings: DEFAULT_SETTINGS, selectedDate: toLocalDateStr() });
       document.documentElement.style.setProperty('--accent-color', DEFAULT_SETTINGS.accentColor);
     },
 
     initialize: async () => {
-      await initDemoData();
+      await ensureAnchors().catch(() => { /* base indisponible : on continue */ });
       // Sessions Focus restées ouvertes (app fermée ou rechargée) : on les clôt
       await recoverFocusLogs().catch(() => { /* journal indisponible : on continue */ });
       await get().loadTasks();

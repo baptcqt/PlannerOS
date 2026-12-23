@@ -75,7 +75,7 @@ export function CalendarFeedCard({ onStatus }: { onStatus: (msg: string) => void
             type="button"
             disabled={busy}
             onClick={() => void subscribe()}
-            className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-white disabled:opacity-60"
+            className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-[color:var(--on-accent)] disabled:opacity-60"
             style={{ backgroundColor: settings.accentColor }}
           >
             <CalendarPlus size={16} /> S'abonner dans Calendrier
@@ -91,7 +91,7 @@ export function CalendarFeedCard({ onStatus }: { onStatus: (msg: string) => void
                 <button
                   type="button"
                   onClick={() => { void navigator.clipboard?.writeText(webcalUrl); onStatus('Adresse copiée.'); }}
-                  className="flex flex-col items-center gap-1 rounded-xl py-2.5 text-[11px] font-semibold"
+                  className="flex flex-col items-center gap-1 rounded-xl py-2.5 text-xs font-semibold"
                   style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
                 >
                   <Copy size={15} /> Copier
@@ -100,7 +100,7 @@ export function CalendarFeedCard({ onStatus }: { onStatus: (msg: string) => void
                   type="button"
                   disabled={busy}
                   onClick={() => void run('rotate', 'Nouvelle adresse créée : l’ancienne ne marche plus. Réabonne-toi.')}
-                  className="flex flex-col items-center gap-1 rounded-xl py-2.5 text-[11px] font-semibold disabled:opacity-60"
+                  className="flex flex-col items-center gap-1 rounded-xl py-2.5 text-xs font-semibold disabled:opacity-60"
                   style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
                 >
                   <RefreshCw size={15} /> Régénérer
@@ -109,13 +109,13 @@ export function CalendarFeedCard({ onStatus }: { onStatus: (msg: string) => void
                   type="button"
                   disabled={busy}
                   onClick={() => void run('disable', 'Abonnement désactivé.')}
-                  className="flex flex-col items-center gap-1 rounded-xl py-2.5 text-[11px] font-semibold disabled:opacity-60"
+                  className="flex flex-col items-center gap-1 rounded-xl py-2.5 text-xs font-semibold disabled:opacity-60"
                   style={{ backgroundColor: 'var(--bg-secondary)', color: '#F27979' }}
                 >
                   <X size={15} /> Désactiver
                 </button>
               </div>
-              <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
                 Garde cette adresse privée : elle permet de lire tes tâches (pas de les modifier).
               </p>
             </>

@@ -11,6 +11,14 @@ export interface SubTask {
   id: string;
   title: string;
   completed: boolean;
+  /** File : place dans la file globale (plus petit = plus tôt). Absent = ordre par défaut */
+  rank?: number;
+  /** File : temps réellement passé (ms) */
+  timeMs?: number;
+  /** File : moment où elle a été faite (ms) */
+  doneAt?: number;
+  /** Étape qui représente la tâche elle-même (tâche sans étapes mise dans la file) */
+  solo?: boolean;
 }
 
 export interface FocusSession {
@@ -73,6 +81,8 @@ export interface TaskItem {
   alerts: number[]; // minutes avant (0 = au début)
   energyLevel: EnergyLevel;
   subtasks: SubTask[];
+  /** Boîte : liste mise dans la file (glisser vers la droite). Absent = ancienne liste déjà commencée */
+  queued?: boolean;
   source: 'user' | 'calendar_ics' | 'ai';
   externalId?: string;
   /** Abonnement .ics d'origine (événement importé, en lecture seule) */
@@ -85,8 +95,20 @@ export interface TaskItem {
   categoryId?: string;
   /** Modèle dont la tâche est issue (statistiques du modèle) */
   templateId?: string;
+  /** Liste de la file créée depuis cette tâche de l'agenda (« Ajouter à la file ») */
+  fromTaskId?: string;
+  /** Reçue par un lien de partage : empreinte du contenu (évite de l'ajouter deux fois) */
+  sharedKey?: string;
+  /** Nom donné par la personne qui l'a partagée */
+  sharedBy?: string;
+  /** Calendrier partagé (id dans settings.sharedCalendars) : synchronisée à part, coches personnelles */
+  sharedCal?: string;
+  /** Supprimée par un autre membre : nom affiché, barrée jusqu'à « OK » ou « Remettre » */
+  sharedDeleted?: string;
   /** Horaire fixe : ne se décale jamais quand une autre tâche déborde */
   fixedTime?: boolean;
+  /** Heure de se lever / de se coucher, gérées par l'app (couleur réservée, jamais dans les points) */
+  anchor?: 'wake' | 'sleep';
   createdAt: number; // timestamp ms
 }
 
@@ -99,7 +121,20 @@ export interface CalendarFeed {
   lastSynced?: number;
 }
 
+/** Calendrier partagé entre amis ; le code est le secret qui y donne accès */
+export interface SharedCalendar {
+  id: string;
+  code: string;
+  name: string;
+  color: string;
+  /** Adresse du serveur qui l'héberge, si ce n'est pas celui de cette installation */
+  server?: string;
+}
+
 export interface AppSettings {
+  sharedCalendars: SharedCalendar[];
+  /** Nom montré quand on partage une tâche (null : jamais demandé, '' : sans nom) */
+  displayName: string | null;
   accentColor: string;
   customPalette: string[];
   themeMode: 'system' | 'light' | 'dark';
@@ -140,6 +175,8 @@ export interface AppSettings {
   categories: TaskCategory[];
   /** Filtre de l'agenda : ids de catégories affichées ('none' = sans catégorie) ; vide = tout */
   agendaFilter: string[];
+  /** Points du calendrier : compter aussi les tâches de tous les jours (désactivé par défaut) */
+  dotsRoutines?: boolean;
   /** Modèles de tâches */
   templates: TaskTemplate[];
   /** Fonctionnalités 2.0 (IA, analyses) : désactivées par défaut, à activer dans les Réglages */
@@ -189,5 +226,8 @@ export interface TaskDraft {
   sportFor?: string;
   categoryId?: string;
   templateId?: string;
+  sharedCal?: string;
   fixedTime?: boolean;
+  /** Boîte : tâche à étapes mise dans la file */
+  queued?: boolean;
 }

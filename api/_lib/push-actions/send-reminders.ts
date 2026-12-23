@@ -2,8 +2,8 @@
 // À appeler chaque minute par un service de cron externe (cron-job.org) :
 // le cron de Vercel gratuit ne tourne qu'une fois par jour.
 // Sans risque si appelé plus souvent : seuls les rappels dus partent, une fois.
-import { handle, json, sendPush, subscriptionId } from '../_lib/push.js';
-import { getStore } from '../_lib/store.js';
+import { handle, json, sendPush, subscriptionId } from '../push.js';
+import { getStore } from '../store.js';
 
 // Un rappel en retard de plus de 15 min (panne, cron arrêté) n'est plus utile
 const MAX_LATENESS_MS = 15 * 60_000;

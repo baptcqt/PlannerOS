@@ -17,9 +17,13 @@ export const DEFAULT_CATEGORIES: TaskCategory[] = [
 /** Valeur du filtre pour les tâches sans catégorie */
 export const NO_CATEGORY = 'none';
 
+/** Valeur du filtre pour un calendrier partagé */
+export const calFilterId = (cal: string) => `cal:${cal}`;
+
 /** La tâche passe-t-elle le filtre de l'agenda (liste vide = tout afficher) ? */
 export function passesFilter(task: TaskItem, filter: string[] | undefined): boolean {
   if (!filter?.length) return true;
+  if (task.sharedCal) return filter.includes(calFilterId(task.sharedCal));
   return filter.includes(task.categoryId ?? NO_CATEGORY);
 }
 

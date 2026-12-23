@@ -42,7 +42,7 @@ export function FreeTimeGap({ slot, density, current = false }: FreeTimeGapProps
         <div className="w-[38px] flex-shrink-0 text-right">
           {/* Heure de début en vue complète (sauf créneau en cours : l'heure actuelle l'affiche) */}
           {density === 'complete' && !current && (
-            <span data-tl-label className="text-[11px] tabular-nums opacity-60" style={{ color: 'var(--text-secondary)' }}>
+            <span data-tl-label className="text-xs tabular-nums" style={{ color: 'var(--text-secondary)' }}>
               {slot.startTime}
             </span>
           )}
@@ -52,12 +52,12 @@ export function FreeTimeGap({ slot, density, current = false }: FreeTimeGapProps
         <button
           type="button"
           onClick={handleAddTask}
-          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg py-1.5 pl-1 text-xs"
+          className="tap44 flex min-w-0 flex-1 items-center gap-1.5 rounded-lg py-1.5 pl-1 text-xs"
           aria-label={`Ajouter une tâche dans ce créneau de ${durationLabel}`}
         >
           <Clock size={12} style={{ color: 'var(--text-secondary)' }} />
           <span style={{ color: 'var(--text-secondary)' }}>{current ? 'Il te reste ' : ''}</span>
-          <span className="font-semibold" style={{ color: settings.accentColor }}>{durationLabel}</span>
+          <span className="font-semibold" style={{ color: 'var(--accent-ink)' }}>{durationLabel}</span>
           <span style={{ color: 'var(--text-secondary)' }}>de libre</span>
           <span
             className="ml-1 flex h-5 w-5 items-center justify-center rounded-full"

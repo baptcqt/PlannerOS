@@ -61,7 +61,7 @@ export function HevyCard({ onStatus }: { onStatus: (msg: string) => void }) {
     <div className="rounded-2xl p-4 space-y-3" style={{ backgroundColor: 'var(--bg-card)' }}>
       <div>
         <h4 className="flex items-center gap-2 text-sm font-bold" style={{ color: 'var(--text-primary)' }}>
-          <Dumbbell size={16} style={{ color: settings.accentColor }} /> Séances Hevy
+          <Dumbbell size={16} style={{ color: 'var(--accent-ink)' }} /> Séances Hevy
         </h4>
         <p className="text-xs leading-relaxed mt-1" style={{ color: 'var(--text-secondary)' }}>
           Tes séances enregistrées dans Hevy arrivent toutes seules dans PlannerOS : onglet Sport,
@@ -83,7 +83,7 @@ export function HevyCard({ onStatus }: { onStatus: (msg: string) => void }) {
               type="button"
               disabled={busy || syncing}
               onClick={() => void pull(code).then(n => onStatus(n ? `${n} nouveauté${n > 1 ? 's' : ''} Hevy.` : 'Hevy est à jour.'))}
-              className="flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-white disabled:opacity-60"
+              className="flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-[color:var(--on-accent)] disabled:opacity-60"
               style={{ backgroundColor: settings.accentColor }}
             >
               <RefreshCw size={16} className={syncing ? 'animate-spin' : ''} /> Actualiser
@@ -117,7 +117,7 @@ export function HevyCard({ onStatus }: { onStatus: (msg: string) => void }) {
             type="button"
             disabled={busy || !keyInput.trim()}
             onClick={() => void handleConnect()}
-            className="w-full flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-white disabled:opacity-60"
+            className="w-full flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-[color:var(--on-accent)] disabled:opacity-60"
             style={{ backgroundColor: settings.accentColor }}
           >
             {busy ? <RefreshCw size={16} className="animate-spin" /> : <Dumbbell size={16} />}

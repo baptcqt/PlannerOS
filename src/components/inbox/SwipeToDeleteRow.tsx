@@ -1,6 +1,8 @@
 // Ligne façon iOS : glisser vers la gauche révèle « Supprimer » en rouge.
 // Glisser loin (plus de la moitié de la ligne) supprime directement.
 // Le scroll vertical reste prioritaire (verrouillage de direction).
+// Option : glisser vers la droite déclenche une autre action (ex. mettre dans la file / retirer de la file).
+import { DUR } from '@/lib/motion';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { motion, useMotionValue, useTransform, animate, type PanInfo } from 'framer-motion';
 import { Trash2 } from 'lucide-react';
@@ -17,10 +19,12 @@ interface Props {
   disabled?: boolean;
   onDelete: () => void;
   onTap: () => void;
+  /** Action en glissant vers la droite (au-delà d'un tiers de la ligne) */
+  right?: { label: string; color: string; icon: ReactNode; onAction: () => void };
   children: ReactNode;
 }
 
-export function SwipeToDeleteRow({ id, openId, setOpenId, disabled, onDelete, onTap, children }: Props) {
+export function SwipeToDeleteRow({ id, openId, setOpenId, disabled, onDelete, onTap, right, children }: Props) {
   const x = useMotionValue(0);
   const rowRef = useRef<HTMLDivElement>(null);
   const [armed, setArmed] = useState(false);
@@ -30,6 +34,9 @@ export function SwipeToDeleteRow({ id, openId, setOpenId, disabled, onDelete, on
   // Le bouton rouge s'élargit avec le doigt
   const actionWidth = useTransform(x, v => Math.max(ACTION_WIDTH, -v));
   const actionOpacity = useTransform(x, [-40, -8, 0], [1, 0.6, 0]);
+  const rightOpacity = useTransform(x, [0, 8, 40], [0, 0.6, 1]);
+  const [rightArmed, setRightArmed] = useState(false);
+  const rightAt = () => (rowRef.current?.offsetWidth ?? 360) * 0.33;
 
   const fullSwipeAt = () => (rowRef.current?.offsetWidth ?? 360) * 0.55;
 
@@ -39,6 +46,8 @@ export function SwipeToDeleteRow({ id, openId, setOpenId, disabled, onDelete, on
   }, [openId, id, disabled, x]);
 
   useEffect(() => x.on('change', v => {
+    const r = v > rightAt();
+    setRightArmed(prev => { if (r && !prev) vibrateMedium(); return r; });
     const isArmed = -v > fullSwipeAt();
     setArmed(prev => {
       if (isArmed && !prev) vibrateMedium();
@@ -48,12 +57,19 @@ export function SwipeToDeleteRow({ id, openId, setOpenId, disabled, onDelete, on
 
   const remove = () => {
     const width = rowRef.current?.offsetWidth ?? 360;
-    animate(x, -width - 40, { duration: 0.18, ease: 'easeIn' }).then(() => onDelete());
+    animate(x, -width - 40, { duration: DUR.fast, ease: 'easeIn' }).then(() => onDelete());
   };
 
   const handleDragEnd = (_: unknown, info: PanInfo) => {
     window.setTimeout(() => { draggedRef.current = false; }, 0);
     const offset = x.get();
+    if (right && offset > 0) {
+      if (offset > rightAt()) {
+        const width = rowRef.current?.offsetWidth ?? 360;
+        animate(x, width + 40, { duration: DUR.fast, ease: 'easeIn' }).then(() => { right.onAction(); x.set(0); });
+      } else animate(x, 0, SPRING);
+      return;
+    }
     if (-offset > fullSwipeAt()) {
       remove();
       return;
@@ -70,14 +86,22 @@ export function SwipeToDeleteRow({ id, openId, setOpenId, disabled, onDelete, on
 
   return (
     <div ref={rowRef} className="relative overflow-hidden rounded-2xl">
+      {right && (
+        <motion.div className="absolute inset-0 flex items-center rounded-2xl pl-5" style={{ opacity: rightOpacity, backgroundColor: right.color }} aria-hidden>
+          <span className="flex flex-col items-center gap-1 text-white transition-transform" style={{ transform: rightArmed ? 'scale(1.1)' : 'scale(1)' }}>
+            {right.icon}
+            <span className="text-xs font-semibold">{right.label}</span>
+          </span>
+        </motion.div>
+      )}
       {/* Action révélée derrière la ligne */}
       <motion.div
         className="absolute inset-0 flex justify-end rounded-2xl"
-        style={{ opacity: actionOpacity, backgroundColor: '#FF3B30' }}
+        style={{ opacity: actionOpacity, backgroundColor: 'var(--danger-bg)' }}
       >
         <motion.button
           type="button"
-          style={{ width: actionWidth, backgroundColor: '#FF3B30' }}
+          style={{ width: actionWidth, backgroundColor: 'var(--danger-bg)' }}
           className="flex h-full items-center justify-end"
           onClick={(e) => { e.stopPropagation(); remove(); }}
           aria-label="Supprimer"
@@ -97,11 +121,13 @@ export function SwipeToDeleteRow({ id, openId, setOpenId, disabled, onDelete, on
         style={{ x, touchAction: 'pan-y' }}
         drag={disabled ? false : 'x'}
         dragDirectionLock
-        dragConstraints={{ left: -2000, right: 0 }}
-        dragElastic={{ left: 0.05, right: 0.02 }}
+        dragConstraints={{ left: -2000, right: right ? 2000 : 0 }}
+        dragElastic={{ left: 0.05, right: right ? 0.05 : 0.02 }}
         dragMomentum={false}
         onDragStart={() => { draggedRef.current = true; }}
         onDragEnd={handleDragEnd}
+        // Après un glisser, aucun clic ne doit atteindre les boutons de la ligne
+        onClickCapture={e => { if (draggedRef.current) { e.stopPropagation(); e.preventDefault(); } }}
         onClick={() => {
           if (draggedRef.current) return;
           if (openId === id) { animate(x, 0, SPRING); setOpenId(null); return; }

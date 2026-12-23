@@ -1,4 +1,5 @@
 // Bulle IA flottante : on la déplace du doigt, elle se range contre le bord le plus proche.
+import { DUR } from '@/lib/motion';
 import { useEffect, useRef, useState } from 'react';
 import { motion, useMotionValue, animate } from 'framer-motion';
 import { Sparkles } from 'lucide-react';
@@ -65,7 +66,7 @@ export function AIBubble() {
       onClick={() => { if (dragged.current) return; vibrateLight(); setActiveTab('ai'); }}
       whileTap={{ scale: 0.9 }}
       animate={{ opacity: scrolling ? 0.2 : 0.92 }}
-      transition={{ duration: 0.2 }}
+      transition={{ duration: DUR.fast }}
       className="fixed left-0 top-0 z-30 flex items-center justify-center rounded-full touch-none"
       style={{
         x, y, width: SIZE, height: SIZE,

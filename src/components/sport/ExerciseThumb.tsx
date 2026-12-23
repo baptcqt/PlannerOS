@@ -13,7 +13,7 @@ export function ExerciseThumb({ title, thumb, accent, size = 40, fallback }: {
     );
   }
   return (
-    <div className="flex flex-shrink-0 items-center justify-center rounded-full text-sm font-bold text-white"
+    <div className="flex flex-shrink-0 items-center justify-center rounded-full text-sm font-bold text-[color:var(--on-accent)]"
       style={{ width: size, height: size, backgroundColor: accent }}>
       {fallback ?? title.charAt(0).toUpperCase()}
     </div>

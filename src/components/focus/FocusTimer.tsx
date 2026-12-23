@@ -2,9 +2,12 @@
 // respiration de 5 s, décompte, puis dépassement.
 // Le temps est calculé à partir de l'heure réelle (pas d'un compteur) : il reste
 // exact même si le téléphone se verrouille ou si l'app passe en arrière-plan.
+import { onColor, ink } from '@/lib/contrast';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion } from 'framer-motion';
-import { X, Play, Pause, Check } from 'lucide-react';
+import { X, Play, Pause, Check, ListOrdered, PartyPopper } from 'lucide-react';
+import { useQueueStore } from '@/store/useQueueStore';
+import { listsOf, queueOf } from '@/lib/queue';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { playFocusEndSound } from '@/lib/audio';
@@ -43,6 +46,8 @@ export function FocusTimer() {
   );
   const { vibrateSuccess } = useHaptics();
   const task = tasks.find(t => t.id === focusTaskId);
+  const openQueue = useQueueStore(st => st.openQueue);
+  const queueCount = queueOf(listsOf(tasks, toLocalDateStr())).length;
 
   const [phase, setPhase] = useState<FocusPhase>('breathing');
   const [mode, setMode] = useState<FocusMode>('full');
@@ -269,13 +274,21 @@ export function FocusTimer() {
         <X size={20} color="#8E8E93" />
       </motion.button>
 
+      {/* Un bloc de l'agenda (ex. « Travail 14 h–18 h ») : on y enchaîne les micro-tâches de la file */}
+      {queueCount > 0 && (
+        <button type="button" onClick={() => openQueue()} className="absolute top-safe left-6 flex h-11 items-center gap-2 rounded-full px-4 text-[15px] font-semibold"
+          style={{ backgroundColor: '#1C1C1E', color: '#FFFFFF' }} aria-label="Ouvrir la file">
+          <ListOrdered size={18} /> File · {queueCount}
+        </button>
+      )}
+
       <div className="mb-10 text-center px-8">
         <div
           className="inline-flex items-center gap-2 rounded-full px-4 py-1.5 mb-3"
           style={{ backgroundColor: `${task.color}25` }}
         >
           <DynamicIcon name={task.icon} size={16} color={task.color} />
-          <span className="text-xs font-semibold" style={{ color: task.color }}>
+          <span className="text-xs font-semibold" style={{ color: ink(task.color) }}>
             Mode Focus · {phase === 'choose' ? `${task.durationMinutes} min prévues` : `${plannedMinutes} min${mode === 'remaining' ? ` · fin ${minutesToTime(timeToMinutes(task.startTime!) + task.durationMinutes)}` : ''}`}
           </span>
         </div>
@@ -342,7 +355,7 @@ export function FocusTimer() {
             animate={{ scale: 1 }}
             className="h-44 w-44 flex flex-col items-center justify-center text-center"
           >
-            <span className="text-5xl">🎉</span>
+            <PartyPopper size={48} style={{ color: 'var(--accent-ink)' }} aria-hidden />
             <span className="text-base mt-2 font-semibold text-white">Session terminée !</span>
             <span className="text-xs mt-1" style={{ color: '#8E8E93' }}>
               Visé {plannedMinutes} min · réel {actualMinutes} min
@@ -401,7 +414,7 @@ export function FocusTimer() {
                   <span className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-white">{opt.title}</span>
                     {usual && (
-                      <span className="text-[10px] font-semibold uppercase" style={{ color: task.color }}>Habituel</span>
+                      <span className="text-[11px] font-semibold uppercase" style={{ color: ink(task.color) }}>Habituel</span>
                     )}
                   </span>
                   <span className="mt-0.5 block text-xs" style={{ color: '#8E8E93' }}>{opt.sub}</span>
@@ -431,8 +444,8 @@ export function FocusTimer() {
               style={{ backgroundColor: task.color }}
               aria-label="J'ai fini"
             >
-              <Check size={22} color="#FFFFFF" />
-              <span className="font-semibold text-white">J'ai fini</span>
+              <Check size={22} color={onColor(task.color)} />
+              <span className="font-semibold" style={{ color: onColor(task.color) }}>J'ai fini</span>
             </motion.button>
           </div>
         )}
@@ -446,7 +459,7 @@ export function FocusTimer() {
               className="rounded-full px-8 py-4"
               style={{ backgroundColor: task.color }}
             >
-              <span className="font-bold text-white text-base">Marquer comme terminée</span>
+              <span className="font-bold text-base" style={{ color: onColor(task.color) }}>Marquer comme terminée</span>
             </motion.button>
             <button
               type="button"

@@ -1,9 +1,10 @@
 // Onglet Sport : même en-tête et même bandeau que l'Agenda, puis le coup d'œil de la semaine,
 // les séances (prévues, faites, manquées, regroupées) et les statistiques par exercice.
+import { onColor } from '@/lib/contrast';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Bell, Check, ChevronDown, ChevronRight, Flame, Pencil, Puzzle, RefreshCw, X } from 'lucide-react';
-import { addWeeks, differenceInCalendarWeeks, format, parseISO } from 'date-fns';
+import { addDays, addWeeks, differenceInCalendarWeeks, format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
@@ -260,7 +261,13 @@ export function SportScreen() {
   const ctx: GlanceCtx = { plan, week: weekWorkouts, all: workouts, sessionsDone, plannedCount, unitsAll: units, today, dates, health, regularity };
 
   const weekLabel = weekOffset === 0 ? 'Cette semaine' : weekOffset === -1 ? 'La semaine dernière'
-    : weekOffset === 1 ? 'La semaine prochaine' : `Semaine du ${format(weekStart, 'd MMM', { locale: fr })}`;
+    : weekOffset === 1 ? 'La semaine prochaine' : weekOffset < 0 ? `Il y a ${-weekOffset} semaines` : `Dans ${weekOffset} semaines`;
+  // Titre comme l'Agenda (date) et le Budget (mois) : les jours de la semaine affichée
+  const weekEnd = addDays(weekStart, 6);
+  const weekTitle = weekStart.getMonth() === weekEnd.getMonth()
+    // Court pour tenir à côté des pastilles sur iPhone : « 21 – 27 déc. », ou « 28/12 – 3/01 » à cheval sur deux mois
+    ? `${format(weekStart, 'd')} – ${format(weekEnd, 'd MMM', { locale: fr })}`
+    : `${format(weekStart, 'd/MM')} – ${format(weekEnd, 'd/MM')}`;
 
   const answer = (yes: boolean) => {
     if (!question) return;
@@ -349,8 +356,8 @@ export function SportScreen() {
 
   const header = (
     <div className="flex min-w-0 flex-col items-start justify-center min-h-[44px]">
-      {connected && <span className="text-[13px] font-semibold" style={{ color: accent }}>{weekLabel}</span>}
-      <span className="text-[24px] font-bold leading-tight tracking-tight" style={{ color: 'var(--text-primary)' }}>Sport</span>
+      {connected && <span className="text-[13px] font-semibold" style={{ color: 'var(--accent-ink)' }}>{weekLabel}</span>}
+      <span className="max-w-full truncate text-[24px] font-bold leading-tight tracking-tight" style={{ color: 'var(--text-primary)' }}>{connected ? weekTitle : 'Sport'}</span>
     </div>
   );
 
@@ -378,7 +385,7 @@ export function SportScreen() {
     <div className="flex h-full flex-col" style={{ backgroundColor: 'var(--bg-app)' }}>
       {/* En-tête : même place et même taille que la date de l'Agenda */}
       <div className="flex-shrink-0 px-4 pt-safe pb-1">
-        <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center justify-between gap-2 mb-2">
           {header}
           <div className="flex flex-shrink-0 items-center gap-1.5">
             {/* Puzzle → flamme : les pièces de la semaine font monter la flamme */}
@@ -402,7 +409,7 @@ export function SportScreen() {
                 className="relative flex h-9 w-9 items-center justify-center rounded-full">
                 <Bell size={16} style={{ color: 'var(--text-primary)' }} />
                 {badge > 0 && (
-                  <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[11px] font-bold text-white"
+                  <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-xs font-bold text-white"
                     style={{ backgroundColor: RED }}>{badge}</span>
                 )}
               </button>
@@ -436,7 +443,7 @@ export function SportScreen() {
             <div className="mt-3 space-y-3">
               {more.map(({ g, ids }) => (
                 <div key={g.id}>
-                  <p className="flex items-center gap-1.5 px-1 pb-1.5 text-[11px] font-semibold uppercase" style={{ color: g.color }}>
+                  <p className="flex items-center gap-1.5 px-1 pb-1.5 text-xs font-semibold uppercase" style={{ color: g.color }}>
                     <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: g.color }} />{g.label}
                   </p>
                   <div className="grid grid-cols-3 gap-2">
@@ -446,7 +453,7 @@ export function SportScreen() {
               ))}
               <button type="button" onClick={() => setEditorOpen(true)}
                 className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-semibold"
-                style={{ backgroundColor: 'var(--bg-card)', color: accent }}>
+                style={{ backgroundColor: 'var(--bg-card)', color: 'var(--accent-ink)' }}>
                 <Pencil size={15} /> Modifier
               </button>
             </div>
@@ -530,7 +537,7 @@ export function SportScreen() {
             </button>
             <button type="button" disabled={selecting.ids.length < 2}
               onClick={() => setNaming(defaultTitle({ key: '', members: selectedWorkouts }))}
-              className="flex-1 rounded-xl py-3 text-sm font-semibold text-white disabled:opacity-40" style={{ backgroundColor: accent }}>
+              className="flex-1 rounded-xl py-3 text-sm font-semibold text-[color:var(--on-accent)] disabled:opacity-40" style={{ backgroundColor: accent }}>
               Regrouper ({selecting.ids.length})
             </button>
           </motion.div>
@@ -541,7 +548,7 @@ export function SportScreen() {
         <form className="space-y-2 px-5 pb-8" onSubmit={e => { e.preventDefault(); if (naming?.trim()) confirmGroup(naming.trim()); }}>
           <input value={naming ?? ''} onChange={e => setNaming(e.target.value)} autoFocus
             className="w-full rounded-xl px-3 py-3 text-sm outline-none" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
-          <button type="submit" disabled={!naming?.trim()} className="w-full rounded-xl py-3 text-sm font-semibold text-white disabled:opacity-50"
+          <button type="submit" disabled={!naming?.trim()} className="w-full rounded-xl py-3 text-sm font-semibold text-[color:var(--on-accent)] disabled:opacity-50"
             style={{ backgroundColor: accent }}>
             Regrouper {selectedWorkouts.length} activités
           </button>
@@ -555,7 +562,7 @@ export function SportScreen() {
             className="fixed left-4 right-4 z-[45] mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl px-4 py-3 shadow-xl"
             style={{ bottom: 'calc(env(safe-area-inset-bottom) + 104px)', backgroundColor: '#2C2C2E' }} role="status">
             <span className="text-sm text-white">Activités dissociées</span>
-            <button type="button" onClick={undoUngroup} className="text-sm font-bold" style={{ color: accent }}>Annuler</button>
+            <button type="button" onClick={undoUngroup} className="text-sm font-bold" style={{ color: 'var(--accent-ink)' }}>Annuler</button>
           </motion.div>
         )}
       </AnimatePresence>
@@ -573,7 +580,7 @@ export function SportScreen() {
                 : 'Il manquait des pièces la semaine dernière. Réessaie cette semaine : chaque séance prévue faite te donne une pièce.'}
             </p>
             <div className="mt-6 space-y-2">
-              <button type="button" onClick={() => closeNotice(true)} className="w-full rounded-2xl py-3.5 text-[15px] font-bold text-white" style={{ backgroundColor: '#FF9F0A' }}>
+              <button type="button" onClick={() => closeNotice(true)} className="w-full rounded-2xl py-3.5 text-[15px] font-bold" style={{ backgroundColor: '#FF9F0A', color: onColor('#FF9F0A') }}>
                 Planifier mes séances
               </button>
               <button type="button" onClick={() => closeNotice(false)} className="w-full rounded-2xl py-3 text-[15px] font-semibold" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>

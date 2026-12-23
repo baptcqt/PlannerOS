@@ -94,7 +94,7 @@ export function SyncSheet({ open, onClose }: { open: boolean; onClose: () => voi
           </>
         )}
         <button type="button" disabled={syncing || !code} onClick={() => code && void pull(code)}
-          className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[15px] font-semibold text-white disabled:opacity-60"
+          className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[15px] font-semibold text-[color:var(--on-accent)] disabled:opacity-60"
           style={{ backgroundColor: accent }}>
           <RefreshCw size={18} className={syncing ? 'animate-spin' : ''} />
           {syncing ? 'Synchronisation…' : 'Actualiser maintenant'}

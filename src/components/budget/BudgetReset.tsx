@@ -69,7 +69,7 @@ export function BudgetResetRow() {
         <span className="pointer-events-none absolute inset-y-0 left-0" style={{ width: `${progress * 100}%`, backgroundColor: '#FF453A33' }} />
         <span className="relative flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg" style={{ backgroundColor: '#FF453A' }}><RotateCcw size={18} color="#fff" /></span>
         <span className="relative min-w-0 flex-1">
-          <span className="block text-[17px]" style={{ color: '#FF453A' }}>Réinitialiser le budget</span>
+          <span className="block text-[17px]" style={{ color: 'var(--danger-ink)' }}>Réinitialiser le budget</span>
           <span className="block text-[13px]" style={{ color: 'var(--text-secondary)' }}>
             {progress > 0 ? `Continue à maintenir… ${left} s` : hint ? 'Maintiens le doigt 5 secondes sans le lever' : 'Maintenir 5 secondes'}
           </span>
@@ -79,14 +79,14 @@ export function BudgetResetRow() {
       <BottomSheet open={confirm} onClose={() => setConfirm(false)} size="compact" z={95} header={<SheetTitle title="Effacer tout le budget ?" />}>
         <div className="space-y-4 px-5 pb-10">
           <div className="rounded-2xl p-4 text-[15px] leading-snug" style={{ backgroundColor: '#FF453A1A', color: 'var(--text-primary)' }}>
-            <p className="font-semibold" style={{ color: '#FF453A' }}>Action définitive, impossible à annuler.</p>
+            <p className="font-semibold" style={{ color: 'var(--danger-ink)' }}>Action définitive, impossible à annuler.</p>
             <p className="mt-1.5">Seront effacés ({count} élément{count > 1 ? 's' : ''}) : toutes les opérations, les comptes et cartes, les budgets des mois, les catégories personnalisées et les commerçants appris (données locales <code>planneros:budget</code>, dont <code>cfg:accounts</code>).</p>
             {syncCode
               ? <p className="mt-1.5">La synchro est active : le budget sera aussi effacé sur tes autres appareils.</p>
               : <p className="mt-1.5">Sans synchro, rien n'est sauvegardé ailleurs.</p>}
             <p className="mt-1.5" style={{ color: 'var(--text-secondary)' }}>Le reste de l'app (agenda, tâches, sport) n'est pas touché.</p>
           </div>
-          <button type="button" onClick={erase} className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-[17px] font-bold text-white" style={{ backgroundColor: '#FF453A' }}>
+          <button type="button" onClick={erase} className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-[17px] font-bold text-white" style={{ backgroundColor: 'var(--danger-bg)' }}>
             <Trash2 size={18} /> Effacer définitivement
           </button>
           <button type="button" onClick={() => setConfirm(false)} className="w-full rounded-2xl py-3.5 text-[16px] font-semibold" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>

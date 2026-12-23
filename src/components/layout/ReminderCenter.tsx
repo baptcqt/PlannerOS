@@ -208,7 +208,7 @@ export function ReminderCenter() {
 }
 
 function ToastButton({
-  children, onClick, accent, primary = false,
+  children, onClick, accent: _accent, primary = false,
 }: { children: React.ReactNode; onClick: () => void; accent: string; primary?: boolean }) {
   return (
     <button
@@ -216,7 +216,7 @@ function ToastButton({
       onClick={onClick}
       className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl text-sm font-semibold"
       style={primary
-        ? { backgroundColor: '#FFFFFF', color: accent }
+        ? { backgroundColor: '#FFFFFF', color: 'var(--accent-ink)' }
         : { backgroundColor: 'rgba(255,255,255,0.2)', color: '#FFFFFF' }}
     >
       {children}

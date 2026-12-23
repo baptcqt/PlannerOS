@@ -44,7 +44,7 @@ export function EnergyMonitor({ tasks, budget, accentColor }: EnergyMonitorProps
       </div>
 
       <span
-        className="text-[11px] font-medium tabular-nums"
+        className="text-xs font-medium tabular-nums"
         style={{ color: isOverBudget ? '#F27979' : 'var(--text-secondary)' }}
       >
         {totalEnergy} / {budget} pts

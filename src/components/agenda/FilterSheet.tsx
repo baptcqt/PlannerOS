@@ -1,13 +1,15 @@
 // Filtre de l'agenda par catégorie : on coche les catégories à afficher (rien de coché = tout).
 // Toutes les catégories (par défaut ou de projet) se renomment et se suppriment ici.
+import { onColor } from '@/lib/contrast';
 import { useEffect, useState } from 'react';
 import type { TaskCategory } from '@/types';
 import { IconPicker } from '@/components/task/IconPicker';
 import { PALETTE } from '@/lib/palette';
-import { Check, Pencil, Trash2 } from 'lucide-react';
+import { Check, ChevronRight, Pencil, Plus, Trash2, Users } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
-import { NO_CATEGORY } from '@/lib/categories';
+import { calFilterId, NO_CATEGORY } from '@/lib/categories';
+import { membersOf, metaOf, openSharedSheet, useShared } from '@/lib/shared';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { BottomSheet } from '@/components/sport/BottomSheet';
 
@@ -29,6 +31,7 @@ export function FilterSheet({ open, onClose }: { open: boolean; onClose: () => v
     return () => window.clearTimeout(id);
   }, [undo]);
   const filter = settings.agendaFilter ?? [];
+  const dotsRoutines = settings.dotsRoutines;
   const categories = settings.categories ?? [];
   const accent = settings.accentColor;
 
@@ -60,7 +63,7 @@ export function FilterSheet({ open, onClose }: { open: boolean; onClose: () => v
     if (!patch) return;
     void updateSettings({ categories: categories.map(c => (c.id === id ? { ...c, ...patch } : c)) });
   };
-  const count = (id: string) => tasks.filter(t => (t.categoryId ?? NO_CATEGORY) === id && t.date !== null).length;
+  const count = (id: string) => tasks.filter(t => !t.sharedCal && (t.categoryId ?? NO_CATEGORY) === id && t.date !== null).length;
 
   const rows = [...categories.map(c => ({ ...c, custom: true })), { id: NO_CATEGORY, name: 'Sans catégorie', color: '#8E8E93', icon: 'Circle', custom: false }];
 
@@ -70,25 +73,27 @@ export function FilterSheet({ open, onClose }: { open: boolean; onClose: () => v
         <div className="min-w-0">
           <h2 className="whitespace-nowrap text-[22px] font-bold" style={{ color: 'var(--text-primary)' }}>Filtrer l'agenda</h2>
           <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
-            {filter.length ? `${filter.length} catégorie${filter.length > 1 ? 's' : ''} affichée${filter.length > 1 ? 's' : ''}` : 'Tout est affiché'}
+            {filter.length ? `${filter.length} filtre${filter.length > 1 ? 's' : ''} actif${filter.length > 1 ? 's' : ''}` : 'Tout est affiché'}
           </p>
         </div>
         <div className="flex flex-shrink-0 gap-2">
           {filter.length > 0 && !manage && (
             <button type="button" onClick={() => void updateSettings({ agendaFilter: [] })}
-              className="whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold" style={{ backgroundColor: `${accent}26`, color: accent }}>
+              className="whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold" style={{ backgroundColor: `${accent}26`, color: 'var(--accent-ink)' }}>
               Tout voir
             </button>
           )}
           <button type="button" onClick={() => { setManage(m => !m); setConfirm(null); setEditing(null); }}
             className="rounded-xl px-3 py-2 text-sm font-semibold"
-            style={manage ? { backgroundColor: accent, color: '#FFFFFF' } : { backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
+            style={manage ? { backgroundColor: accent, color: 'var(--on-accent)' } : { backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
             {manage ? 'OK' : 'Modifier'}
           </button>
         </div>
       </div>
     }>
       <div className="space-y-1.5 px-5 pb-10 pt-1">
+        <SharedList filter={filter} toggle={toggle} />
+        <h3 className="px-1 pb-0.5 pt-3 text-sm font-semibold" style={{ color: 'var(--text-secondary)' }}>Catégories</h3>
         {rows.map(c => {
           const on = filter.includes(c.id);
           return (
@@ -131,7 +136,7 @@ export function FilterSheet({ open, onClose }: { open: boolean; onClose: () => v
                 <button type="button" onClick={() => setConfirm(null)} className="rounded-xl px-3 py-2 text-sm font-semibold"
                   style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-primary)' }}>Annuler</button>
                 <button type="button" onClick={() => void remove(c.id)} aria-label={`Confirmer la suppression de ${c.name}`}
-                  className="rounded-xl px-3 py-2 text-sm font-bold text-white" style={{ backgroundColor: '#E5484D' }}>Supprimer</button>
+                  className="rounded-xl px-3 py-2 text-sm font-bold text-white" style={{ backgroundColor: 'var(--danger-bg)' }}>Supprimer</button>
               </div>
             )}
             {editing === c.id && manage && <CategoryEditor cat={c} onDone={patch => save(c.id, patch)} />}
@@ -141,11 +146,22 @@ export function FilterSheet({ open, onClose }: { open: boolean; onClose: () => v
         {undo && (
           <div className="flex items-center gap-2 rounded-2xl px-3 py-2" style={{ backgroundColor: 'var(--bg-secondary)', boxShadow: `inset 0 0 0 1.5px ${accent}` }}>
             <span className="flex-1 text-sm" style={{ color: 'var(--text-primary)' }}>« {undo.cat.name} » supprimée</span>
-            <button type="button" onClick={() => void restore()} className="rounded-xl px-3 py-2 text-sm font-bold" style={{ backgroundColor: accent, color: '#FFFFFF' }}>
+            <button type="button" onClick={() => void restore()} className="rounded-xl px-3 py-2 text-sm font-bold" style={{ backgroundColor: accent, color: 'var(--on-accent)' }}>
               Annuler
             </button>
           </div>
         )}
+        {/* Points sous les jours (bandeau des semaines et vue calendrier) : la liste des tâches ne change pas */}
+        <button type="button" role="switch" aria-checked={!!dotsRoutines} onClick={() => void updateSettings({ dotsRoutines: !dotsRoutines })}
+          className="mt-3 flex min-h-[50px] w-full items-center gap-3 rounded-2xl px-3 py-3 text-left" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>Routines dans les points</span>
+            <span className="block text-xs leading-snug" style={{ color: 'var(--text-secondary)' }}>Montrer aussi les tâches de tous les jours sous les dates (jamais le lever ni le coucher).</span>
+          </span>
+          <span className="relative h-[31px] w-[51px] flex-shrink-0 rounded-full transition-colors" style={{ backgroundColor: dotsRoutines ? '#34C759' : 'var(--border-subtle)' }}>
+            <span className="absolute top-[2px] h-[27px] w-[27px] rounded-full bg-white shadow transition-[left]" style={{ left: dotsRoutines ? 22 : 2 }} />
+          </span>
+        </button>
         <p className="px-1 pt-2 text-xs leading-snug" style={{ color: 'var(--text-secondary)' }}>
           Rien de coché : toutes les tâches s'affichent. Une catégorie se crée depuis une tâche (Catégorie › Nouvelle), « Modifier » permet de changer une catégorie (nom, couleur, icône) ou de la supprimer.
         </p>
@@ -154,6 +170,44 @@ export function FilterSheet({ open, onClose }: { open: boolean; onClose: () => v
   );
 }
 
+
+/** Calendriers partagés : afficher / masquer, ouvrir (membres, invitation), créer */
+function SharedList({ filter, toggle }: { filter: string[]; toggle: (id: string) => void }) {
+  const cals = useAppStore(s => s.settings.sharedCalendars);
+  const rows = useShared(s => s.rows);
+  const me = useShared(s => s.me);
+  return (
+    <>
+      <h3 className="px-1 pb-0.5 text-sm font-semibold" style={{ color: 'var(--text-secondary)' }}>Calendriers partagés</h3>
+      {cals.map(c => {
+        const { name, color } = metaOf(c, rows[c.id]);
+        const on = filter.includes(calFilterId(c.id));
+        const n = membersOf(rows[c.id], me[c.id]).length;
+        return (
+          <div key={c.id} className="flex items-center gap-2">
+            <button type="button" onClick={() => toggle(calFilterId(c.id))} aria-pressed={on}
+              className="flex min-h-[50px] min-w-0 flex-1 items-center gap-3 rounded-2xl px-3 text-left"
+              style={{ backgroundColor: on ? `${color}26` : 'var(--bg-secondary)', boxShadow: on ? `inset 0 0 0 1.5px ${color}` : 'none' }}>
+              <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: `${color}2E` }}><Users size={16} color={color} /></span>
+              <span className="min-w-0 flex-1 truncate text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>{name}</span>
+              <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: on ? color : 'transparent', boxShadow: on ? 'none' : 'inset 0 0 0 2px var(--border-subtle)' }}>
+                {on && <Check size={14} strokeWidth={3} color={onColor(color)} />}
+              </span>
+            </button>
+            <button type="button" onClick={() => openSharedSheet({ mode: 'manage', cal: c.id })} aria-label={`Membres et invitation de ${name}`}
+              className="flex h-[50px] items-center gap-1 rounded-2xl px-3 text-sm font-semibold" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}>
+              {n || ''} <ChevronRight size={16} />
+            </button>
+          </div>
+        );
+      })}
+      <button type="button" onClick={() => openSharedSheet({ mode: 'create' })}
+        className="flex min-h-[50px] w-full items-center gap-3 rounded-2xl px-3 text-left text-[15px] font-semibold" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--accent-ink)' }}>
+        <span className="flex h-8 w-8 items-center justify-center"><Plus size={18} /></span> Nouveau calendrier partagé
+      </button>
+    </>
+  );
+}
 
 /** Modifier une catégorie : nom, couleur et icône. Les tâches existantes gardent leur couleur. */
 function CategoryEditor({ cat, onDone }: { cat: TaskCategory; onDone: (patch: Partial<TaskCategory> | null) => void }) {
@@ -176,7 +230,7 @@ function CategoryEditor({ cat, onDone }: { cat: TaskCategory; onDone: (patch: Pa
         <button type="button" onClick={() => onDone(null)} className="flex-1 rounded-xl py-2.5 text-sm font-semibold"
           style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-primary)' }}>Annuler</button>
         <button type="button" onClick={() => onDone(name.trim() ? { name: name.trim(), color, icon } : null)}
-          className="flex-1 rounded-xl py-2.5 text-sm font-bold text-white" style={{ backgroundColor: color }}>Enregistrer</button>
+          className="flex-1 rounded-xl py-2.5 text-sm font-bold" style={{ backgroundColor: color, color: onColor(color) }}>Enregistrer</button>
       </div>
     </div>
   );

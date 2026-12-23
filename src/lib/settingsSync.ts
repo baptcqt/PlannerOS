@@ -60,6 +60,11 @@ async function open(code: string, data: unknown): Promise<{ ok: boolean; value?:
 
 // ---------- Synchro ----------
 let applying = false;
+/** Réglages changés ici : numéro d'ordre du dernier changement, et envois en cours de chiffrement.
+ *  Une synchro déjà commencée ne doit jamais remettre l'ancienne valeur par-dessus. */
+let seq = 0;
+const changedAt = new Map<string, number>();
+const sealing = new Map<string, number>();
 
 /** Avant la synchro : publie les réglages jamais envoyés (horodatage faible) */
 export async function seedSettings() {
@@ -71,7 +76,11 @@ export async function seedSettings() {
   for (const k of syncedKeys(settings)) {
     if (usePrefs.getState().items[`set:${k}`]) continue;
     const isDefault = same(settings[k], DEFAULT_SETTINGS[k]);
-    prefs.put(`set:${k}`, await seal(code, settings[k]), isDefault ? WEAK_DEFAULT : WEAK_CHOSEN);
+    const start = seq;
+    const data = await seal(code, settings[k]);
+    // Changé pendant le chiffrement : la vraie valeur part de son côté, avec l'heure réelle
+    if (usePrefs.getState().items[`set:${k}`] || (changedAt.get(k) ?? 0) > start) continue;
+    prefs.put(`set:${k}`, data, isDefault ? WEAK_DEFAULT : WEAK_CHOSEN);
   }
 }
 
@@ -80,6 +89,8 @@ export async function applyRemoteSettings() {
   const { settings, updateSettings } = useAppStore.getState();
   const code = settings.syncCode;
   if (!code || !crypto?.subtle) return;
+  const start = seq;
+  const busy = new Set(sealing.keys());
   const items = usePrefs.getState().items;
   const patch: Partial<AppSettings> = {};
   for (const k of syncedKeys(settings)) {
@@ -89,9 +100,13 @@ export async function applyRemoteSettings() {
     if (!ok) continue; // chiffré avec un autre code : sera remplacé
     if (!same(value, settings[k])) (patch as Record<string, unknown>)[k] = value;
   }
-  if (!Object.keys(patch).length) return;
+  for (const k of Object.keys(patch)) if (busy.has(k) || (changedAt.get(k) ?? 0) > start) delete (patch as Record<string, unknown>)[k];
+  if (!Object.keys(patch).length || useAppStore.getState().settings.syncCode !== code) return;
+  // Le changement est immédiat, seul l'enregistrement est attendu : un réglage touché entre-temps est bien vu
   applying = true;
-  try { await updateSettings(patch); } finally { applying = false; }
+  let saving: Promise<void>;
+  try { saving = updateSettings(patch); } finally { applying = false; }
+  await saving;
 }
 
 /** Un réglage changé sur cet appareil : envoyé avec l'heure réelle (il gagne) */
@@ -102,7 +117,12 @@ export function watchSettings() {
     if (!code || !crypto?.subtle || code !== prev.settings.syncCode) return;
     for (const k of syncedKeys(st.settings)) {
       if (same(st.settings[k], prev.settings[k])) continue;
-      void seal(code, st.settings[k]).then(data => usePrefs.getState().put(`set:${k}`, data));
+      const n = ++seq;
+      changedAt.set(k, n);
+      sealing.set(k, n);
+      void seal(code, st.settings[k])
+        .then(data => { if (changedAt.get(k) === n) usePrefs.getState().put(`set:${k}`, data); })
+        .finally(() => { if (sealing.get(k) === n) sealing.delete(k); });
     }
   });
 }

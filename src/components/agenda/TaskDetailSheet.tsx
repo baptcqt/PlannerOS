@@ -1,22 +1,29 @@
 // Fiche détaillée d'une tâche (bottom sheet avec ajustement rapide -15/+15m, Focus, sous-tâches)
+import { EnergyIcon } from '@/components/common/EnergyIcon';
+import { onColor } from '@/lib/contrast';
 import { motion, AnimatePresence, useDragControls } from 'framer-motion';
 import { useState, useEffect } from 'react';
 import { addDays, parseISO } from 'date-fns';
 import {
   X, Trash2, Copy, Inbox, Clock, Calendar, Zap,
-  Edit3, ChevronRight, CheckSquare, Square, Play, Minus, Plus, ArrowRight, Sparkles, Trophy, ExternalLink, BookmarkPlus, Hourglass
+  Edit3, ChevronRight, CheckSquare, Square, Play, Minus, Plus, ArrowRight, Sparkles, Trophy, ExternalLink, BookmarkPlus, Hourglass, ListPlus, Check, Share2
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import type { TaskItem, SubTask } from '@/types';
 import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { templateFromTask } from '@/lib/templates';
+import { cleanName, MAX_NAME, shareTask, toShared } from '@/lib/share';
 import { useOverflow } from '@/lib/overflow';
 import { playCompletionSound } from '@/lib/audio';
 import { formatDuration, timeToMinutes, minutesToTime, toLocalDateStr, recurrenceLabel, isSubtaskDone } from '@/lib/dateUtils';
+import { SharedByBadge } from '@/components/common/SharedByBadge';
+import { PeopleCount, SharedTaskPanel } from './SharedTaskPanel';
+import { useShared } from '@/lib/shared';
+import { NewsDot } from '@/components/common/SharedCalBadge';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { ImportedEventPanel } from './ImportedEventPanel';
-import { SHEET_LARGE } from '@/components/sport/BottomSheet';
+import { BottomSheet, SHEET_LARGE } from '@/components/sport/BottomSheet';
 import { breakdownTask } from '@/lib/breakdown';
 import { generateId } from '@/lib/dateUtils';
 import { isSportTask } from '@/sport/hevy';
@@ -33,6 +40,9 @@ interface TaskDetailSheetProps {
 
 type Scope = 'occurrence' | 'series';
 
+/** La question de portée s'ouvre en haut de la fiche : on y remonte si l'action touchée est plus bas */
+const reveal = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' });
+
 interface PendingAction {
   label: string;
   run: (scope: Scope) => Promise<void>;
@@ -41,11 +51,11 @@ interface PendingAction {
 }
 
 const ENERGY_LABELS: Record<number, string> = {
-  [-1]: '⚡ Recharge (-1)',
-  0: '— Neutre (0)',
-  1: '🔥 Faible (1)',
-  2: '🔥🔥 Modéré (2)',
-  3: '🔥🔥🔥 Élevé (3)',
+  [-1]: 'Recharge (-1)',
+  0: 'Neutre (0)',
+  1: 'Faible (1)',
+  2: 'Modéré (2)',
+  3: 'Élevé (3)',
 };
 
 export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSheetProps) {
@@ -70,7 +80,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
       updateSettings: state.updateSettings,
     }))
   );
-  const { vibrateMedium, vibrateError, vibrateSuccess } = useHaptics();
+  const { vibrateLight, vibrateMedium, vibrateError, vibrateSuccess } = useHaptics();
   const [editingSub, setEditingSub] = useState<string | null>(null);
   const openOverflow = useOverflow(s => s.open);
   const dragControls = useDragControls();
@@ -78,12 +88,19 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [splitting, setSplitting] = useState(false);
   const [splitNote, setSplitNote] = useState<string | null>(null);
+  const [shareNote, setShareNote] = useState<string | null>(null);
+  const [askName, setAskName] = useState(false);
+  const [nameDraft, setNameDraft] = useState('');
+
+  const openedNews = useShared(s => s.opened);
 
   // Réinitialiser les confirmations quand on ouvre une autre tâche
   useEffect(() => {
     setConfirmDelete(false);
     setPending(null);
     setSplitNote(null);
+    setShareNote(null);
+    setAskName(false);
   }, [task?.id]);
 
   if (!task) return null;
@@ -93,6 +110,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
   const liveTask = tasks.find(t => t.id === baseId) ?? task;
 
   const isRecurring = liveTask.recurrence !== 'none';
+  const taskDone = isRecurring ? (liveTask.completedDates ?? []).includes(task.id.includes('__') ? task.id.split('__')[1] : date) : liveTask.completed;
   const isICS = liveTask.source === 'calendar_ics';
   const tplOf = (settings.templates ?? []).find(t => t.id === liveTask.templateId);
   // Date de l'occurrence affichée (l'id d'une occurrence est « série__date »)
@@ -144,6 +162,22 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
           await moveTaskToInbox(liveTask.id);
         }
         onClose();
+      },
+    });
+  };
+
+  const handleShare = (name: string | null) => {
+    vibrateLight();
+    // Premier partage : on demande une seule fois le nom à afficher
+    if (name === null) { setAskName(true); return; }
+    if (name !== settings.displayName) void updateSettings({ displayName: name });
+    setAskName(false);
+    withScope({
+      label: 'Partager',
+      run: async (scope) => {
+        setPending(null);
+        const result = await shareTask(toShared(liveTask, name, scope === 'occurrence' ? occurrenceDate : undefined));
+        setShareNote(result === 'copied' ? 'Lien copié : colle-le dans un message.' : result === 'error' ? 'Partage impossible sur cet appareil.' : null);
       },
     });
   };
@@ -292,7 +326,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={{ top: 0, bottom: 0.7 }}
             onDragEnd={(_, info) => { if (info.offset.y > 110 || info.velocity.y > 600) onClose(); }}
-            className="fixed bottom-0 left-0 right-0 z-50 flex flex-col overflow-hidden rounded-t-3xl pb-safe mx-auto max-w-md"
+            className="fixed bottom-0 left-0 right-0 z-50 flex flex-col overflow-hidden rounded-t-3xl pb-safe mx-auto max-w-[var(--sheet-w)]"
             style={{ backgroundColor: 'var(--bg-card)', height: SHEET_LARGE }}
           >
             {/* En-tête coloré : on le tire vers le bas pour fermer */}
@@ -349,6 +383,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
               {/* Choix de portée pour une tâche récurrente */}
               {pending && (
                 <div
+                  ref={reveal}
                   className="mt-4 rounded-2xl p-4 space-y-2"
                   style={{ backgroundColor: 'var(--bg-secondary)', border: `1px solid ${liveTask.color}60` }}
                   role="dialog"
@@ -360,8 +395,8 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                   <button
                     type="button"
                     onClick={() => void pending.run('occurrence')}
-                    className="w-full rounded-xl py-3 text-sm font-semibold text-white"
-                    style={{ backgroundColor: liveTask.color }}
+                    className="w-full rounded-xl py-3 text-sm font-semibold"
+                    style={{ backgroundColor: liveTask.color, color: onColor(liveTask.color) }}
                   >
                     Cette occurrence uniquement
                   </button>
@@ -387,6 +422,8 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                 </div>
               )}
 
+              {liveTask.sharedCal && <SharedTaskPanel key={liveTask.id} task={liveTask} date={occurrenceDate} done={taskDone} onClose={onClose} />}
+              {!liveTask.sharedDeleted && (<>
               {/* Séance de sport : performances (passée) ou Hevy (à venir) */}
               {isSportTask(liveTask) && (() => {
                 const done = isRecurring ? (liveTask.completedDates ?? []).includes(occurrenceDate) : liveTask.completed;
@@ -402,8 +439,8 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                         useAppStore.getState().setActiveTab('sport');
                       } else openHevy();
                     }}
-                    className="mt-4 flex w-full items-center justify-center gap-2.5 rounded-2xl px-4 py-3.5 min-h-[48px] text-[15px] font-semibold text-white"
-                    style={{ backgroundColor: liveTask.color }}
+                    className="mt-4 flex w-full items-center justify-center gap-2.5 rounded-2xl px-4 py-3.5 min-h-[48px] text-[15px] font-semibold"
+                    style={{ backgroundColor: liveTask.color, color: onColor(liveTask.color) }}
                   >
                     {past ? <Trophy size={18} /> : <ExternalLink size={18} />}
                     {past ? 'Voir performances' : 'Ouvrir Hevy'}
@@ -411,19 +448,41 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                 );
               })()}
 
-              {/* Bouton Focus */}
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.97 }}
-                onClick={handleFocus}
-                className="mt-4 flex w-full items-center justify-center gap-2.5 rounded-2xl px-4 py-3.5 min-h-[48px]"
-                style={{ backgroundColor: `${settings.accentColor}22` }}
-              >
-                <Play size={18} style={{ color: settings.accentColor }} />
-                <span className="font-semibold" style={{ color: settings.accentColor }}>
-                  Lancer le mode Focus
-                </span>
-              </motion.button>
+              {/* Focus + ajouter les étapes à la file de la boîte (copie sans horaire : pas de minuteur lié à l'agenda) */}
+              {(() => {
+                // Toute tâche à étapes sauf les événements importés (une tâche créée par l'IA compte aussi)
+                const canQueue = liveTask.source !== 'calendar_ics' && !liveTask.anchor;
+                const inQueue = canQueue && tasks.some(t => t.fromTaskId === liveTask.id && t.date === null && !t.completed && t.queued && t.subtasks.some(x => !x.completed));
+                const addToQueue = async () => {
+                  if (inQueue) return;
+                  vibrateLight();
+                  const now = Date.now();
+                  await useAppStore.getState().importTasksBulk([{
+                    ...liveTask, id: generateId(), date: null, startTime: null, isAllDay: false, recurrence: 'none', recurrenceDays: undefined,
+                    alerts: [], completed: false, completedDates: [], completionTimes: undefined, fixedTime: undefined, anchor: undefined, sharedCal: undefined, sharedDeleted: undefined,
+                    externalId: undefined, feedId: undefined, focusMode: undefined, queued: true, fromTaskId: liveTask.id, source: 'user',
+                    // Avec étapes : leurs noms ; sans étapes : une seule étape au nom de la tâche
+                    subtasks: liveTask.subtasks.length ? liveTask.subtasks.map(x => ({ id: generateId(), title: x.title, completed: false })) : [{ id: generateId(), title: liveTask.title, completed: false, solo: true }],
+                    createdAt: now, updatedAt: now,
+                  }]);
+                };
+                return (
+                  <div className="mt-4 flex gap-2">
+                    <motion.button type="button" whileTap={{ scale: 0.97 }} onClick={handleFocus}
+                      className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-2xl px-3 py-2.5 text-[15px] font-semibold"
+                      style={{ backgroundColor: `${settings.accentColor}22`, color: 'var(--accent-ink)' }}>
+                      <Play size={16} /> Mode Focus
+                    </motion.button>
+                    {canQueue && (
+                      <motion.button type="button" whileTap={{ scale: 0.97 }} onClick={() => void addToQueue()} disabled={inQueue}
+                        className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-2xl px-3 py-2.5 text-[15px] font-semibold"
+                        style={{ backgroundColor: 'var(--bg-secondary)', color: inQueue ? 'var(--text-secondary)' : 'var(--text-primary)' }}>
+                        {inQueue ? <Check size={16} /> : <ListPlus size={16} />} {inQueue ? 'Dans la file' : 'Ajouter à la file'}
+                      </motion.button>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Ajustement rapide horaire (-15m / +15m / Demain) */}
               {liveTask.startTime && (
@@ -472,6 +531,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
 
               {/* Infos */}
               <div className="mt-4 space-y-2">
+                {liveTask.sharedBy && <SharedByBadge name={liveTask.sharedBy} long />}
                 <div className="flex items-center gap-3">
                   <Calendar size={16} style={{ color: 'var(--text-secondary)' }} />
                   <span className="text-sm" style={{ color: 'var(--text-primary)' }}>
@@ -482,7 +542,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                   <div className="flex items-center gap-3">
                     <Zap size={16} style={{ color: 'var(--text-secondary)' }} />
                     <span className="text-sm" style={{ color: 'var(--text-primary)' }}>
-                      {ENERGY_LABELS[liveTask.energyLevel] ?? '—'}
+                      <span className="inline-flex items-center gap-1.5"><EnergyIcon level={liveTask.energyLevel} size={13} />{ENERGY_LABELS[liveTask.energyLevel] ?? '—'}</span>
                     </span>
                   </div>
                 )}
@@ -515,7 +575,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                     {liveTask.subtasks.map(subtask => {
                       const done = isSubtaskDone(liveTask, subtask.id, occurrenceDate);
                       return (
-                        <div key={subtask.id} className="flex w-full items-center gap-1 rounded-xl pr-3 min-h-[44px]" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                        <div key={subtask.id} className="flex w-full flex-wrap items-center gap-x-1 rounded-xl pr-2 min-h-[44px]" style={{ backgroundColor: 'var(--bg-secondary)' }}>
                           {/* La case coche, le texte se modifie */}
                           <motion.button type="button" whileTap={{ scale: 0.9 }} onClick={() => void handleSubtaskToggle(subtask)}
                             className="flex h-11 w-11 flex-shrink-0 items-center justify-center" aria-label={done ? 'Décocher' : 'Cocher'}>
@@ -538,6 +598,8 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                               {subtask.title}
                             </button>
                           )}
+                          {liveTask.sharedCal && openedNews?.taskId === liveTask.id && openedNews.news.some(n => n.k === 'step' && n.sub === subtask.id) && <NewsDot className="mr-1" />}
+                          {liveTask.sharedCal && <PeopleCount task={liveTask} date={occurrenceDate} mine={done} sub={subtask.id} />}
                         </div>
                       );
                     })}
@@ -614,7 +676,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                   </span>
                 </motion.button>
 
-                <motion.button
+                {!liveTask.sharedCal && <motion.button
                   type="button"
                   whileTap={{ scale: 0.98 }}
                   onClick={handleMoveToInbox}
@@ -625,7 +687,40 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                   <span className="text-sm flex-1 text-left" style={{ color: 'var(--text-primary)' }}>
                     Déplacer dans la Boîte
                   </span>
-                </motion.button>
+                </motion.button>}
+
+                {/* Partage par lien : la personne reçoit une copie, sans compte ni serveur */}
+                {!liveTask.anchor && (
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.98 }}
+                    onClick={() => handleShare(settings.displayName)}
+                    className="flex w-full items-center gap-3 rounded-xl px-4 py-3 min-h-[46px]"
+                    style={{ backgroundColor: 'var(--bg-secondary)' }}
+                  >
+                    <Share2 size={18} style={{ color: 'var(--text-secondary)' }} />
+                    <span className="flex-1 text-left">
+                      <span className="block text-sm" style={{ color: 'var(--text-primary)' }}>Partager la tâche</span>
+                      <span className="block text-xs" role="status" style={{ color: 'var(--text-secondary)' }}>
+                        {shareNote ?? `Lien avec l'horaire${liveTask.subtasks.length ? ', les étapes' : ''}${liveTask.notes ? ' et tes notes' : ''}`}
+                      </span>
+                    </span>
+                  </motion.button>
+                )}
+                <BottomSheet open={askName} onClose={() => setAskName(false)} size="compact" z={80}>
+                  <form onSubmit={e => { e.preventDefault(); handleShare(cleanName(nameDraft)); }} className="space-y-3 px-5 pb-6">
+                    <label className="block text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
+                      Quel nom afficher à la personne ?
+                      <input autoFocus value={nameDraft} maxLength={MAX_NAME} onChange={e => setNameDraft(e.target.value)}
+                        placeholder="Prénom ou pseudo" autoComplete="nickname" enterKeyHint="send"
+                        className="mt-3 w-full rounded-2xl px-4 py-3 text-[16px] font-normal outline-none" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
+                    </label>
+                    <button type="submit" className="min-h-[48px] w-full rounded-2xl py-3 text-[15px] font-semibold" style={{ backgroundColor: settings.accentColor, color: 'var(--on-accent)' }}>
+                      {cleanName(nameDraft) ? `Partager en tant que ${cleanName(nameDraft)}` : 'Partager sans nom'}
+                    </button>
+                    <p className="text-center text-[13px]" style={{ color: 'var(--text-secondary)' }}>Demandé une seule fois. Modifiable dans Paramètres › Ton nom.</p>
+                  </form>
+                </BottomSheet>
 
                 <motion.button
                   type="button"
@@ -639,10 +734,11 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                     className="text-sm flex-1 text-left font-medium"
                     style={{ color: confirmDelete ? '#fff' : '#F27979' }}
                   >
-                    {confirmDelete ? 'Confirmer la suppression' : 'Supprimer'}
+                    {confirmDelete ? (liveTask.sharedCal ? 'Supprimer pour tout le monde ?' : 'Confirmer la suppression') : 'Supprimer'}
                   </span>
                 </motion.button>
               </div>
+              </>)}
               </>)}
             </div>
           </motion.div>

@@ -2,6 +2,7 @@
 // au lever (en bas) ; trait plein = coucher moyen, pointillés = lever moyen.
 // Même principe que TouchChart : aucun chiffre sur les barres, on touche (ou on glisse le doigt) et
 // la date avec les heures s'affiche dans une pastille sur l'axe ; les nuits sans donnée ne se touchent pas.
+import { onColor } from '@/lib/contrast';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useHaptics } from '@/hooks/useHaptics';
 import { fmtBed } from '@/sport/glance';
@@ -99,13 +100,13 @@ export function SleepScheduleChart({ data, color, selected, onSelect, avgBed, av
         {data.map((d, i) => {
           const x = cx(i);
           if ((n - 1 - i) % every !== 0 || (pillW > 0 && x > pillLeft - 10 && x < pillLeft + pillW + 10)) return null;
-          return <span key={d.key} className="absolute top-1.5 -translate-x-1/2 text-[10px] tabular-nums" style={{ left: x, color: 'var(--text-secondary)' }}>{d.axis}</span>;
+          return <span key={d.key} className="absolute top-1.5 -translate-x-1/2 text-[11px] tabular-nums" style={{ left: x, color: 'var(--text-secondary)' }}>{d.axis}</span>;
         })}
         {sel && has[selected] && (
           <>
             <span className="absolute -top-[5px] h-0 w-0 -translate-x-1/2" style={{ left: selX, borderLeft: '5px solid transparent', borderRight: '5px solid transparent', borderBottom: `5px solid ${color}` }} />
             <div ref={pill} className="absolute top-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] leading-none tabular-nums"
-              style={{ left: pillLeft, backgroundColor: color, color: '#FFFFFF', boxShadow: `0 4px 14px ${color}55` }}>
+              style={{ left: pillLeft, backgroundColor: color, color: onColor(color), boxShadow: `0 4px 14px ${color}55` }}>
               <span className="font-medium opacity-90">{sel.title.charAt(0).toUpperCase() + sel.title.slice(1)}</span>
               <span className="mx-1 opacity-60">·</span>
               <span className="font-bold">{fmtBed(sel.bed!)} → {fmtBed(sel.wake!)}</span>
@@ -115,7 +116,7 @@ export function SleepScheduleChart({ data, color, selected, onSelect, avgBed, av
       </div>
 
       {/* Légende, comme Garmin */}
-      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
         <span className="flex items-center gap-1.5"><span className="h-2.5 w-1.5 rounded-full" style={{ backgroundColor: color }} />Heures de sommeil</span>
         <span className="flex items-center gap-1.5"><span className="h-[2px] w-4" style={{ backgroundColor: 'var(--text-primary)' }} />Coucher moyen</span>
         <span className="flex items-center gap-1.5"><span className="h-0 w-4 border-t-2 border-dashed" style={{ borderColor: 'var(--text-primary)' }} />Lever moyen</span>

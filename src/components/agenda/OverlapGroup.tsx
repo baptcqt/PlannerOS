@@ -1,5 +1,7 @@
+import { memo } from 'react';
 // Tâches qui se chevauchent : une seule carte pleine largeur, une ligne par tâche (heure · titre · rond).
 // Les titres restent lisibles (plus de colonnes étroites) ; la carte garde la hauteur du créneau couvert.
+import { onColor } from '@/lib/contrast';
 import { motion } from 'framer-motion';
 import { Check, Layers } from 'lucide-react';
 import type { TaskItem, DisplayDensity } from '@/types';
@@ -8,6 +10,8 @@ import { useHaptics } from '@/hooks/useHaptics';
 import { playCompletionSound } from '@/lib/audio';
 import { minutesToTime, timeToMinutes } from '@/lib/dateUtils';
 import { setOverride } from '@/lib/prefs';
+import { SharedByBadge } from '@/components/common/SharedByBadge';
+import { SharedCalBadge, TaskNewsDot } from '@/components/common/SharedCalBadge';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { cardHeight } from './timeline';
 
@@ -18,6 +22,8 @@ interface OverlapGroupProps {
   /** Créneau passé ou entièrement fait : cartes en retrait */
   compact?: boolean;
   density?: DisplayDensity;
+  /** Vue minimaliste : tâches en cours (en grand, à la place de la barre de l'heure) */
+  currentIds?: Set<string>;
 }
 
 function isDone(task: TaskItem, date: string): boolean {
@@ -26,7 +32,7 @@ function isDone(task: TaskItem, date: string): boolean {
 
 const LABEL_H = 22;
 
-export function OverlapGroup({ tasks, date, onDetailOpen, compact = false, density = 'complete' }: OverlapGroupProps) {
+function OverlapGroupView({ tasks, date, onDetailOpen, compact = false, density = 'complete', currentIds }: OverlapGroupProps) {
   const minimal = density === 'minimal';
   const toggleTaskComplete = useAppStore(state => state.toggleTaskComplete);
   const settings = useAppStore(state => state.settings);
@@ -50,7 +56,7 @@ export function OverlapGroup({ tasks, date, onDetailOpen, compact = false, densi
     <div className={`relative z-[1] flex ${minimal ? 'gap-3 px-3 py-0.5' : 'gap-2 px-2 py-1'}`} data-tl-start={start0} data-tl-end={end}>
       {/* Heure de début du groupe, alignée sur la bulle (vue minimaliste : comme les autres lignes, sans bulle) */}
       <div className={`flex flex-shrink-0 justify-end ${minimal ? 'h-[22px] w-11 items-center' : 'h-9 w-[38px] items-center'}`}>
-        <span data-tl-label className="text-[11px] font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+        <span data-tl-label className="text-xs font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>
           {minutesToTime(start0)}
         </span>
       </div>
@@ -63,7 +69,7 @@ export function OverlapGroup({ tasks, date, onDetailOpen, compact = false, densi
       </div>}
 
       <div className="min-w-0 flex-1">
-        <p className="flex items-center justify-center gap-1 text-[11px] font-semibold" style={{ height: LABEL_H, color: 'var(--text-secondary)' }}>
+        <p className="flex items-center justify-center gap-1 text-xs font-semibold" style={{ height: LABEL_H, color: 'var(--text-secondary)' }}>
           {tasks.length} tâches en même temps{compact && allDone ? ' · toutes faites ✓' : ''}
         </p>
         <div
@@ -78,44 +84,52 @@ export function OverlapGroup({ tasks, date, onDetailOpen, compact = false, densi
             const done = isDone(task, date);
             const isICS = task.source === 'calendar_ics';
             const tEnd = minutesToTime(timeToMinutes(task.startTime!) + task.durationMinutes);
+            const cur = minimal && !!currentIds?.has(task.id);
             return (
               <motion.div
                 key={task.id}
                 whileTap={{ scale: 0.98 }}
                 onClick={() => onDetailOpen(task)}
-                className={`relative flex cursor-pointer items-center gap-2 select-none ${minimal ? 'px-2.5 py-1' : 'px-3 py-2'}`}
+                className={`relative flex cursor-pointer items-center gap-2 select-none ${cur ? 'px-3 py-2.5' : minimal ? 'px-2.5 py-1' : 'flex-1 px-3 py-2'}`}
                 style={{
                   borderTop: i > 0 ? '1px solid var(--border-subtle)' : undefined,
-                  boxShadow: `inset 3px 0 0 ${task.color}`,
+                  boxShadow: `inset ${cur ? 4 : 3}px 0 0 ${task.color}`,
+                  backgroundColor: cur ? `${task.color}24` : undefined,
+                  minHeight: cur ? 64 : undefined,
                   opacity: !done && compact ? 0.6 : 1,
                 }}
               >
                 {/* Événement d'un calendrier partagé : liseré en pointillés autour de sa ligne */}
                 {isICS && <span aria-hidden className="pointer-events-none absolute inset-1 rounded-xl" style={{ border: `1.5px dashed ${task.color}70` }} />}
-                {!minimal && <DynamicIcon name={task.icon} size={15} color={task.color} />}
+                {(!minimal || cur) && <DynamicIcon name={task.icon} size={cur ? 19 : 15} color={task.color} />}
+                {minimal && task.sharedCal && <TaskNewsDot task={task} />}
                 <div className="min-w-0 flex-1" style={{ opacity: done ? 0.58 : 1 }}>
                   {!minimal && (
-                    <span className="block text-[11px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-                      {task.startTime}–{tEnd}
+                    <span className="flex items-center gap-1.5 text-xs tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+                      <span className="flex-shrink-0 whitespace-nowrap">{task.startTime}–{tEnd}</span>
+                      {task.sharedCal && <TaskNewsDot task={task} />}
+                      {task.sharedCal && <SharedCalBadge task={task} date={date} done={done} />}
+                      {task.sharedBy && <SharedByBadge name={task.sharedBy} />}
                     </span>
                   )}
                   <span
-                    className="block truncate text-[14px] font-semibold leading-snug"
-                    style={{ color: done ? 'var(--text-secondary)' : 'var(--text-primary)', textDecoration: done ? 'line-through' : 'none' }}
+                    className={`block truncate font-semibold leading-snug ${cur ? 'text-[16px]' : 'text-[14px]'}`}
+                    style={{ color: done ? 'var(--text-secondary)' : 'var(--text-primary)', textDecoration: done || task.sharedDeleted ? 'line-through' : 'none' }}
                   >
-                    {minimal && <span className="mr-1.5 text-[11px] font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>{task.startTime}</span>}
+                    {minimal && !cur && <span className="mr-1.5 text-xs font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>{task.startTime}</span>}
                     {task.title}
                   </span>
+                  {cur && <span className="block text-xs font-semibold" style={{ color: 'var(--accent-ink)' }}>En cours · jusqu'à {tEnd}</span>}
                 </div>
                 <button
                   type="button"
                   onClick={e => { e.stopPropagation(); void complete(task); }}
-                  className="-mr-1 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full"
+                  className="tap44 -mr-1 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full"
                   aria-label={done ? 'Marquer comme non terminée' : 'Marquer comme terminée'}
                 >
                   <div className="flex h-5 w-5 items-center justify-center rounded-full border-2"
                     style={{ borderColor: task.color, backgroundColor: done ? task.color : 'transparent' }}>
-                    {done && <Check size={11} color="#FFFFFF" strokeWidth={3} />}
+                    {done && <Check size={11} color={onColor(task.color)} strokeWidth={3} />}
                   </div>
                 </button>
               </motion.div>
@@ -126,3 +140,7 @@ export function OverlapGroup({ tasks, date, onDetailOpen, compact = false, densi
     </div>
   );
 }
+
+
+// Mémorisée : ouvrir / fermer le calendrier ou changer d'onglet ne re-rend pas chaque carte
+export const OverlapGroup = memo(OverlapGroupView);

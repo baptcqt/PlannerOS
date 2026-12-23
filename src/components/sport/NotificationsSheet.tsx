@@ -43,7 +43,7 @@ function SuggestionCard({ s, defaultTitle, onAccept, onRefuse }: {
             className="w-full rounded-xl px-3 py-3 text-sm outline-none"
             style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-primary)' }} />
           <button type="button" disabled={!title.trim()} onClick={() => onAccept(title.trim())}
-            className="w-full rounded-xl py-3 text-sm font-semibold text-white disabled:opacity-50" style={{ backgroundColor: accent }}>
+            className="w-full rounded-xl py-3 text-sm font-semibold text-[color:var(--on-accent)] disabled:opacity-50" style={{ backgroundColor: accent }}>
             Rassembler
           </button>
         </div>
@@ -90,7 +90,7 @@ export function NotificationsSheet({ open, onClose, suggestions, defaultTitle, o
             className="flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-sm font-semibold"
             style={{ backgroundColor: tab === id ? 'var(--bg-card)' : 'transparent', color: tab === id ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
             {label}
-            {n > 0 && <span className="rounded-full px-1.5 text-[11px] text-white" style={{ backgroundColor: accent }}>{n}</span>}
+            {n > 0 && <span className="rounded-full px-1.5 text-xs text-[color:var(--on-accent)]" style={{ backgroundColor: accent }}>{n}</span>}
           </button>
         ))}
       </div>

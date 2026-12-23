@@ -43,7 +43,7 @@ export function GarminCard({ onStatus }: { onStatus: (msg: string) => void }) {
     <div className="rounded-2xl p-4 space-y-3" style={{ backgroundColor: 'var(--bg-card)' }}>
       <div>
         <h4 className="flex items-center gap-2 text-sm font-bold" style={{ color: 'var(--text-primary)' }}>
-          <Watch size={16} style={{ color: settings.accentColor }} /> Activités Garmin
+          <Watch size={16} style={{ color: 'var(--accent-ink)' }} /> Activités Garmin
         </h4>
         <p className="text-xs leading-relaxed mt-1" style={{ color: 'var(--text-secondary)' }}>
           Courses, vélo, natation… et ta santé (sommeil, VFC, FC au repos…). Quand ta montre enregistre
@@ -60,8 +60,8 @@ export function GarminCard({ onStatus }: { onStatus: (msg: string) => void }) {
             {count} activité{count > 1 ? 's' : ''} · {watchCount} séance{watchCount > 1 ? 's' : ''} de renfo enregistrée{watchCount > 1 ? 's' : ''} par la montre
           </p>
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" disabled={busy || syncing} onClick={() => void pull(code).then(() => onStatus('Garmin est à jour.'))}
-              className="flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-white disabled:opacity-60"
+            <button type="button" disabled={busy || syncing} onClick={() => void pull(code, true).then(() => onStatus('Garmin est à jour.'))}
+              className="flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-[color:var(--on-accent)] disabled:opacity-60"
               style={{ backgroundColor: settings.accentColor }}>
               <RefreshCw size={16} className={syncing ? 'animate-spin' : ''} /> Actualiser
             </button>
@@ -73,13 +73,13 @@ export function GarminCard({ onStatus }: { onStatus: (msg: string) => void }) {
           </div>
           {report && (
             <div>
-              <button type="button" onClick={() => setShowReport(v => !v)} className="text-xs font-medium" style={{ color: settings.accentColor }}>
+              <button type="button" onClick={() => setShowReport(v => !v)} className="text-xs font-medium" style={{ color: 'var(--accent-ink)' }}>
                 {showReport ? 'Masquer' : 'Voir'} les données santé reçues
               </button>
               {showReport && (
                 <div className="mt-2 space-y-1 rounded-xl p-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
                   {Object.entries(report).map(([k, v]) => (
-                    <p key={k} className="break-words text-[11px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                    <p key={k} className="break-words text-xs leading-snug" style={{ color: 'var(--text-secondary)' }}>
                       <b style={{ color: 'var(--text-primary)' }}>{k}</b> : {v}
                     </p>
                   ))}
@@ -97,7 +97,7 @@ export function GarminCard({ onStatus }: { onStatus: (msg: string) => void }) {
             placeholder="Clé API personnelle Garmin" className="w-full rounded-xl px-3 py-3 text-sm outline-none"
             style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
           <button type="button" disabled={busy || !keyInput.trim()} onClick={() => void run('garmin-connect')}
-            className="w-full flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-white disabled:opacity-60"
+            className="w-full flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-[color:var(--on-accent)] disabled:opacity-60"
             style={{ backgroundColor: settings.accentColor }}>
             {busy ? <RefreshCw size={16} className="animate-spin" /> : <Watch size={16} />}
             {busy ? 'Import de tes activités…' : 'Relier Garmin'}

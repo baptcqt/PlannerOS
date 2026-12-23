@@ -1,11 +1,14 @@
 // Tâche ou événement « toute la journée » : une ligne compacte pleine largeur, sans colonne d'heure
 // ni bulle (le titre de section « Toute la journée » suffit). Pointillés pour un calendrier partagé.
+import { onColor } from '@/lib/contrast';
 import { motion } from 'framer-motion';
 import { Check } from 'lucide-react';
 import type { TaskItem } from '@/types';
 import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { playCompletionSound } from '@/lib/audio';
+import { SharedByBadge } from '@/components/common/SharedByBadge';
+import { SharedCalBadge, TaskNewsDot } from '@/components/common/SharedCalBadge';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { setOverride } from '@/lib/prefs';
 
@@ -25,9 +28,12 @@ export function AllDayRow({ task, date, onOpen }: { task: TaskItem; date: string
       }}>
       <DynamicIcon name={task.icon} size={16} color={task.color} />
       <span className="min-w-0 flex-1 truncate text-[15px] font-semibold"
-        style={{ color: done ? 'var(--text-secondary)' : 'var(--text-primary)', textDecoration: done ? 'line-through' : 'none' }}>
+        style={{ color: done ? 'var(--text-secondary)' : 'var(--text-primary)', textDecoration: done || task.sharedDeleted ? 'line-through' : 'none' }}>
         {task.title}
       </span>
+      {task.sharedCal && <TaskNewsDot task={task} />}
+      {task.sharedCal && <SharedCalBadge task={task} date={date} done={done} />}
+      {task.sharedBy && <SharedByBadge name={task.sharedBy} />}
       <button type="button" aria-label={done ? 'Marquer comme non terminée' : 'Marquer comme terminée'}
         onClick={e => {
           e.stopPropagation();
@@ -35,10 +41,10 @@ export function AllDayRow({ task, date, onOpen }: { task: TaskItem; date: string
           if (!done) { vibrateSuccess(); if (settings.soundEnabled) playCompletionSound(settings.soundPreset); } else vibrateLight();
           void toggle(task.id, date);
         }}
-        className="flex h-9 w-9 flex-shrink-0 items-center justify-center">
+        className="tap44 flex h-9 w-9 flex-shrink-0 items-center justify-center">
         <span className="flex h-[22px] w-[22px] items-center justify-center rounded-full border-2"
           style={{ borderColor: task.color, backgroundColor: done ? task.color : 'transparent' }}>
-          {done && <Check size={12} color="#FFFFFF" strokeWidth={3} />}
+          {done && <Check size={12} color={onColor(task.color)} strokeWidth={3} />}
         </span>
       </button>
     </motion.div>

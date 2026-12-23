@@ -63,7 +63,7 @@ function TodaySheet({ data }: { data: Data }) {
           </div>
         )}
         {res && (
-          <p className="text-[14px] leading-snug" style={{ color: res.reduced ? '#FF9F0A' : 'var(--text-secondary)' }}>
+          <p className="text-[14px] leading-snug" style={{ color: res.reduced ? 'var(--warning-ink)' : 'var(--text-secondary)' }}>
             {res.reduced
               ? (() => { const days = Math.max(1, res.daysInMonth - res.todayIndex + 1); return `Budget du jour réduit : ${euroShort(res.dailyBudget)} au lieu de ${euroShort(res.baseDaily)}. Les jours passés ont dépassé le rythme : il reste ${euroShort(res.dailyBudget * days)} d'enveloppe pour ${days} jour${days > 1 ? 's' : ''} (aujourd'hui compris), soit ${euroShort(res.dailyBudget * days)} ÷ ${days} = ${euroShort(res.dailyBudget)}.`; })()
               : res.bonus > 0.5
@@ -121,13 +121,13 @@ function MonthInfoSheet({ data, onPlan }: { data: Data; onPlan: () => void }) {
           </div>
           <p className="mt-2 text-[13px]" style={{ color: 'var(--text-secondary)' }}>
             {res.savingsNow >= 0
-              ? <>Au rythme actuel, il resterait <b style={{ color: res.savingsNow < res.savingsPlanned - 0.5 ? '#FF9F0A' : 'var(--text-primary)' }}>{euroShort(res.savingsNow)}</b> à épargner</>
-              : <>Au rythme actuel, il manquerait <b style={{ color: '#FF453A' }}>{euroShort(-res.savingsNow)}</b> : rien à épargner ce mois-ci</>}
+              ? <>Au rythme actuel, il resterait <b style={{ color: res.savingsNow < res.savingsPlanned - 0.5 ? 'var(--warning-ink)' : 'var(--text-primary)' }}>{euroShort(res.savingsNow)}</b> à épargner</>
+              : <>Au rythme actuel, il manquerait <b style={{ color: 'var(--danger-ink)' }}>{euroShort(-res.savingsNow)}</b> : rien à épargner ce mois-ci</>}
             {res.offBudgetSpent > 0 ? ' (hors budget du jour compris)' : ''}.
           </p>
         </div>
         <button type="button" onClick={() => { set({ monthInfo: null }); onPlan(); }} className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[16px] font-semibold"
-          style={{ backgroundColor: `${accent}22`, color: accent }}><Pencil size={16} /> Modifier le budget du mois</button>
+          style={{ backgroundColor: `${accent}22`, color: 'var(--accent-ink)' }}><Pencil size={16} /> Modifier le budget du mois</button>
       </div>
     </BottomSheet>
   );
@@ -202,7 +202,7 @@ function FixedSheet({ data }: { data: Data }) {
                       <div className="flex items-center gap-2 px-3 pb-3">
                         <span className="flex-1 text-[13px]" style={{ color: 'var(--text-secondary)' }}>Déjà prélevée ?</span>
                         <button type="button" onClick={() => setAsk(null)} className="rounded-full px-3 py-1.5 text-[13px] font-semibold" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>Pas encore</button>
-                        <button type="button" onClick={enter} className="rounded-full px-3 py-1.5 text-[13px] font-semibold" style={{ backgroundColor: '#FF9F0A26', color: '#FF9F0A' }}>Oui, la saisir</button>
+                        <button type="button" onClick={enter} className="rounded-full px-3 py-1.5 text-[13px] font-semibold" style={{ backgroundColor: '#FF9F0A26', color: 'var(--warning-ink)' }}>Oui, la saisir</button>
                       </div>
                     )}
                   </div>
@@ -258,7 +258,7 @@ function CategorySheet({ data }: { data: Data }) {
               <div>
                 <div className="flex items-baseline justify-between">
                   <span className="text-[16px]" style={{ color: 'var(--text-secondary)' }}>Budget variable</span>
-                  <span className="text-[18px] font-bold tabular-nums" style={{ color: parts.variable > budget ? '#FF453A' : 'var(--text-primary)' }}>{euroShort(parts.variable)} / {euroShort(budget)}</span>
+                  <span className="text-[18px] font-bold tabular-nums" style={{ color: parts.variable > budget ? 'var(--danger-ink)' : 'var(--text-primary)' }}>{euroShort(parts.variable)} / {euroShort(budget)}</span>
                 </div>
                 <span className="mt-2 block h-2 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-card)' }}>
                   <span className="block h-full rounded-full" style={{ width: `${Math.min(100, (parts.variable / budget) * 100)}%`, backgroundColor: parts.variable > budget ? '#FF453A' : c?.color }} />
@@ -369,9 +369,9 @@ function TxListSheet({ data }: { data: Data }) {
           )}
           {!txList?.advance && (
             <div className="mt-1 flex items-center justify-center gap-3">
-              <button type="button" onClick={() => nav(-1)} aria-label="Mois précédent" className="p-1" style={{ color: 'var(--text-secondary)' }}><ChevronLeft size={20} /></button>
+              <button type="button" onClick={() => nav(-1)} aria-label="Mois précédent" className="tap44 p-1" style={{ color: 'var(--text-secondary)' }}><ChevronLeft size={20} /></button>
               <span className="text-[16px] font-semibold first-letter:uppercase" style={{ color: 'var(--text-primary)' }}>{txList?.date ? format(parseISO(txList.date), 'd MMMM', { locale: fr }) : txList && monthLabel(txList.month)}</span>
-              <button type="button" onClick={() => nav(1)} aria-label="Mois suivant" className="p-1" style={{ color: 'var(--text-secondary)' }}><ChevronRight size={20} /></button>
+              <button type="button" onClick={() => nav(1)} aria-label="Mois suivant" className="tap44 p-1" style={{ color: 'var(--text-secondary)' }}><ChevronRight size={20} /></button>
             </div>
           )}
         </div>
@@ -380,14 +380,14 @@ function TxListSheet({ data }: { data: Data }) {
         {isAdv ? (
           <div className="flex items-center justify-between rounded-2xl px-4 py-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
             <span className="text-[18px] font-bold" style={{ color: 'var(--text-primary)' }}>{adv === 'open' ? 'À récupérer' : 'Remboursé'}</span>
-            <span className="text-[18px] font-bold tabular-nums" style={{ color: adv === 'open' ? '#FF9F0A' : '#30D158' }}>{euroShort(out)}</span>
+            <span className="text-[18px] font-bold tabular-nums" style={{ color: adv === 'open' ? 'var(--warning-ink)' : 'var(--success-ink)' }}>{euroShort(out)}</span>
           </div>
         ) : (
           <div className="flex items-center justify-between rounded-2xl px-4 py-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
             <span className="text-[18px] font-bold" style={{ color: 'var(--text-primary)' }}>Total</span>
             <span className="flex gap-3 text-[16px] font-semibold tabular-nums">
-              {inn > 0 && <span><span style={{ color: '#30D158' }}>ENTRÉES </span>{euroShort(inn)}</span>}
-              {out > 0 && <span><span style={{ color: '#FF453A' }}>SORTIES </span>{euroShort(out)}</span>}
+              {inn > 0 && <span><span style={{ color: 'var(--success-ink)' }}>ENTRÉES </span>{euroShort(inn)}</span>}
+              {out > 0 && <span><span style={{ color: 'var(--danger-ink)' }}>SORTIES </span>{euroShort(out)}</span>}
             </span>
           </div>
         )}
@@ -453,7 +453,7 @@ function TxDetailSheet({ data }: { data: Data }) {
           </div>
         )}
         <button type="button" onClick={() => { if (!confirm) { setConfirm(true); return; } deleteMovement(m.id); const gone = m; useUndo.getState().show(`Supprimé · ${gone.title || c?.name || 'opération'} · ${euro(gone.amount)}`, () => saveMovement(gone)); close(); }}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[16px] font-semibold" style={{ backgroundColor: confirm ? '#FF453A' : 'var(--bg-secondary)', color: confirm ? '#fff' : '#FF453A' }}>
+          className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[16px] font-semibold" style={{ backgroundColor: confirm ? '#FF453A' : 'var(--bg-secondary)', color: confirm ? '#fff' : 'var(--danger-ink)' }}>
           <Trash2 size={17} /> {confirm ? 'Confirmer la suppression' : 'Supprimer'}
         </button>
       </div>
@@ -551,7 +551,7 @@ function AccountSheet({ data }: { data: Data }) {
   const cardOf = (cid?: string) => accounts.find(x => x.id === cid);
   return (
     <BottomSheet open={!!id} onClose={close} z={accZ}
-      header={<SheetTitle title={<span className="flex items-center gap-2"><span className="truncate">{a.name}</span>{a.hidden && <span className="rounded-full px-2 py-0.5 text-[12px] font-semibold" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}>Masqué</span>}</span>} right={<button type="button" onClick={() => set({ accountEdit: { account: a } })} className="rounded-full px-3 py-1.5 text-[14px] font-semibold" style={{ backgroundColor: `${accent}22`, color: accent }}>Modifier</button>} />}>
+      header={<SheetTitle title={<span className="flex items-center gap-2"><span className="truncate">{a.name}</span>{a.hidden && <span className="rounded-full px-2 py-0.5 text-[12px] font-semibold" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}>Masqué</span>}</span>} right={<button type="button" onClick={() => set({ accountEdit: { account: a } })} className="rounded-full px-3 py-1.5 text-[14px] font-semibold" style={{ backgroundColor: `${accent}22`, color: 'var(--accent-ink)' }}>Modifier</button>} />}>
       <div className="space-y-4 px-5 pb-12">
         <div className="rounded-3xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
           <div className="flex items-center gap-3">
@@ -562,7 +562,7 @@ function AccountSheet({ data }: { data: Data }) {
             <div className="min-w-0">
               <p className="text-[14px]" style={{ color: 'var(--text-secondary)' }}>Solde</p>
               {/* Même règle que les comptes : négatif = en rouge avec le signe moins */}
-              <p className="truncate text-[34px] font-bold leading-tight tabular-nums" style={{ color: balance < 0 ? '#FF453A' : 'var(--text-primary)' }}>{euroShort(balance)}</p>
+              <p className="truncate text-[34px] font-bold leading-tight tabular-nums" style={{ color: balance < 0 ? 'var(--danger-ink)' : 'var(--text-primary)' }}>{euroShort(balance)}</p>
             </div>
             <div className="flex flex-shrink-0 gap-2">
               <button type="button" onClick={() => openEditor({ prefill: { type: 'expense', accountId: a.id, cardId: a.kind === 'card' ? a.id : null } as Partial<Movement> })}
@@ -598,7 +598,7 @@ function AccountSheet({ data }: { data: Data }) {
           )}
           {adjusting == null ? (
             <button type="button" onClick={() => setAdjusting(String(a.kind === 'card' ? owed : balance).replace('.', ','))}
-              className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-[15px] font-semibold" style={{ backgroundColor: 'var(--bg-card)', color: accent }}>
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-[15px] font-semibold" style={{ backgroundColor: 'var(--bg-card)', color: 'var(--accent-ink)' }}>
               <Scale size={16} /> Ajuster le solde
             </button>
           ) : (
@@ -608,17 +608,17 @@ function AccountSheet({ data }: { data: Data }) {
                 <input autoFocus inputMode="decimal" value={adjusting} onChange={e => setAdjusting(e.target.value.replace(/[^\d,.\-−\s]/g, ''))}
                   onKeyDown={e => { if (e.key === 'Enter') saveAdjust(); if (e.key === 'Escape') setAdjusting(null); }}
                   aria-label={a.kind === 'card' ? 'Montant dû réel' : 'Solde réel'} placeholder={a.kind === 'card' ? 'Montant dû réel' : 'Solde réel'}
-                  className="min-w-0 flex-1 rounded-xl px-3 py-2.5 text-[18px] font-semibold tabular-nums outline-none" style={{ backgroundColor: 'var(--bg-card)', color: adjustValue != null && adjustValue < 0 && a.kind !== 'card' ? '#FF453A' : 'var(--text-primary)' }} />
+                  className="min-w-0 flex-1 rounded-xl px-3 py-2.5 text-[18px] font-semibold tabular-nums outline-none" style={{ backgroundColor: 'var(--bg-card)', color: adjustValue != null && adjustValue < 0 && a.kind !== 'card' ? 'var(--danger-ink)' : 'var(--text-primary)' }} />
                 <button type="button" onClick={() => { setAdjusting(null); setAdjustDate(''); }} className="flex h-11 w-11 items-center justify-center rounded-xl" style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-secondary)' }} aria-label="Annuler"><X size={20} /></button>
-                <button type="button" onClick={saveAdjust} disabled={adjustValue == null} className="flex h-11 w-11 items-center justify-center rounded-xl text-white disabled:opacity-40" style={{ backgroundColor: accent }} aria-label="Valider le solde"><Check size={20} /></button>
+                <button type="button" onClick={saveAdjust} disabled={adjustValue == null} className="flex h-11 w-11 items-center justify-center rounded-xl text-[color:var(--on-accent)] disabled:opacity-40" style={{ backgroundColor: accent }} aria-label="Valider le solde"><Check size={20} /></button>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-1.5 whitespace-nowrap text-[13px] font-semibold">
                 <span className="mr-0.5 font-medium" style={{ color: 'var(--text-secondary)' }}>Solde</span>
                 {([['', 'maintenant'], ...(today.slice(8) !== '01' ? [[`${today.slice(0, 8)}01`, `au 1er ${format(parseISO(today), 'MMM', { locale: fr })}`]] : [])] as [string, string][]).map(([v, l]) => (
                   <button key={l} type="button" onPointerDown={e => e.preventDefault()} onClick={() => setAdjustDate(v)} className="rounded-full px-2.5 py-1.5"
-                    style={{ backgroundColor: adjustDate === v ? accent : 'var(--bg-card)', color: adjustDate === v ? '#fff' : 'var(--text-primary)' }}>{l}</button>
+                    style={{ backgroundColor: adjustDate === v ? accent : 'var(--bg-card)', color: adjustDate === v ? 'var(--on-accent)' : 'var(--text-primary)' }}>{l}</button>
                 ))}
-                <label className="relative rounded-full px-2.5 py-1.5" style={{ backgroundColor: adjustDate && !adjustDate.endsWith('-01') ? accent : 'var(--bg-card)', color: adjustDate && !adjustDate.endsWith('-01') ? '#fff' : 'var(--text-primary)' }}>
+                <label className="relative rounded-full px-2.5 py-1.5" style={{ backgroundColor: adjustDate && !adjustDate.endsWith('-01') ? accent : 'var(--bg-card)', color: adjustDate && !adjustDate.endsWith('-01') ? 'var(--on-accent)' : 'var(--text-primary)' }}>
                   {adjustDate && !adjustDate.endsWith('-01') ? `au ${format(parseISO(adjustDate), 'd MMM', { locale: fr })}` : 'autre date'}
                   <input type="date" value={adjustDate || today} max={today} aria-label="Date du solde" onChange={e => setAdjustDate(e.target.value && e.target.value < today ? e.target.value : '')} className="absolute inset-0 opacity-0" />
                 </label>
@@ -630,8 +630,8 @@ function AccountSheet({ data }: { data: Data }) {
                   {adjustPlan.removed.length ? ` · remplace ${adjustPlan.removed.length} ajustement${adjustPlan.removed.length > 1 ? 's' : ''} précédent${adjustPlan.removed.length > 1 ? 's' : ''}` : ''}.
                 </p>
               )}
-              {adjusting.trim() !== '' && adjustValue == null && <p className="mt-1.5 px-1 text-[13px]" style={{ color: '#FF453A' }}>Montant invalide (ex. 1 234,56)</p>}
-              {adjustValue != null && adjusting.includes('.') && <p className="mt-1.5 px-1 text-[13px] font-semibold tabular-nums" style={{ color: '#FF9F0A' }}>= {euro(adjustValue)}</p>}
+              {adjusting.trim() !== '' && adjustValue == null && <p className="mt-1.5 px-1 text-[13px]" style={{ color: 'var(--danger-ink)' }}>Montant invalide (ex. 1 234,56)</p>}
+              {adjustValue != null && adjusting.includes('.') && <p className="mt-1.5 px-1 text-[13px] font-semibold tabular-nums" style={{ color: 'var(--warning-ink)' }}>= {euro(adjustValue)}</p>}
             </div>
           )}
         </div>
@@ -649,9 +649,9 @@ function AccountSheet({ data }: { data: Data }) {
                     {card ? <AccountLogo account={card} size={30} /> : <CatIcon category={c} size={30} />}
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[16px] font-medium" style={{ color: 'var(--text-primary)' }}>{card ? (card.id === a.id ? 'Prélèvement' : `Prélèvement ${card.name}`) : l.label || c?.name || (l.kind === 'income' ? 'Recette' : 'Fixe')}</span>
-                      <span className="block text-[13px]" style={{ color: l.date < today ? '#FF9F0A' : 'var(--text-secondary)' }}>{l.date < today ? 'En retard · ' : ''}{format(parseISO(l.date), 'd MMMM', { locale: fr })}</span>
+                      <span className="block text-[13px]" style={{ color: l.date < today ? 'var(--warning-ink)' : 'var(--text-secondary)' }}>{l.date < today ? 'En retard · ' : ''}{format(parseISO(l.date), 'd MMMM', { locale: fr })}</span>
                     </span>
-                    <span className="whitespace-nowrap text-[17px] font-bold tabular-nums" style={{ color: l.amount >= 0 ? '#30D158' : 'var(--text-primary)' }}>{euroShort(l.amount, l.amount > 0)}</span>
+                    <span className="whitespace-nowrap text-[17px] font-bold tabular-nums" style={{ color: l.amount >= 0 ? 'var(--success-ink)' : 'var(--text-primary)' }}>{euroShort(l.amount, l.amount > 0)}</span>
                   </button>
                 );
               })}
@@ -663,7 +663,7 @@ function AccountSheet({ data }: { data: Data }) {
               )}
             </div>
             {proj.overdraftFrom && proj.gap >= 1 && proj.low && (
-              <p className="mt-2 px-1 text-[14px] font-semibold leading-snug" style={{ color: '#FF453A' }}>
+              <p className="mt-2 px-1 text-[14px] font-semibold leading-snug" style={{ color: 'var(--danger-ink)' }}>
                 {proj.limit > 0 ? `Dépasse le découvert autorisé (−${euroShort(proj.limit)})` : 'Passe sous 0 €'}{' '}
                 {proj.overdrawnNow ? 'dès maintenant' : proj.overdraftFrom === today ? "dès aujourd'hui" : `le ${format(parseISO(proj.overdraftFrom), 'd MMMM', { locale: fr })}`} :
                 point bas {euroShort(proj.low.amount)} le {format(parseISO(proj.low.date), 'd MMMM', { locale: fr })}
@@ -730,14 +730,14 @@ function NetWorthSheet({ data }: { data: Data }) {
       <div className="space-y-4 px-5 pb-10">
         <div className="relative rounded-2xl p-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
           <div className="mb-1 flex items-center justify-between px-1">
-            <button type="button" onClick={() => setPick(p => !p)} className="flex items-center gap-1 text-[16px] font-semibold" style={{ color: accent }}>{label}<ChevronDown size={16} /></button>
+            <button type="button" onClick={() => setPick(p => !p)} className="flex items-center gap-1 text-[16px] font-semibold" style={{ color: 'var(--accent-ink)' }}>{label}<ChevronDown size={16} /></button>
             <span className="text-[18px] font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>{euroShort(series[series.length - 1]?.value ?? 0)}</span>
           </div>
           {pick && (
             <div className="absolute left-3 top-11 z-10 max-h-72 w-60 overflow-y-auto overscroll-contain rounded-2xl p-1 shadow-xl" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
               {[['net', 'Patrimoine net'], ['have', "Ce que j'ai"], ['owe', 'Ce que je dois'], ...accounts.filter(a => !a.hidden).map(a => [a.id, a.name])].map(([k, l]) => (
                 <button key={k} type="button" onClick={() => { setSel(k); setPick(false); }} className="block w-full rounded-xl px-3 py-2.5 text-left text-[15px]"
-                  style={{ color: sel === k ? accent : 'var(--text-primary)', fontWeight: sel === k ? 700 : 400 }}>{l}</button>
+                  style={{ color: sel === k ? 'var(--accent-ink)' : 'var(--text-primary)', fontWeight: sel === k ? 700 : 400 }}>{l}</button>
               ))}
             </div>
           )}
@@ -753,7 +753,7 @@ function NetWorthSheet({ data }: { data: Data }) {
                 <span className="text-[17px] font-semibold first-letter:uppercase" style={{ color: 'var(--text-primary)' }}>{monthLabel(p.month)}</span>
                 <span className="text-right">
                   <span className="block text-[17px] font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>{euroShort(p.value)}</span>
-                  {diff != null && <span className="block text-[13px] tabular-nums" style={{ color: diff >= 0 ? '#30D158' : '#FF453A' }}>{euroShort(diff, true)}</span>}
+                  {diff != null && <span className="block text-[13px] tabular-nums" style={{ color: diff >= 0 ? 'var(--success-ink)' : 'var(--danger-ink)' }}>{euroShort(diff, true)}</span>}
                 </span>
               </button>
             );

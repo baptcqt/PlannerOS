@@ -35,20 +35,21 @@ export function TransactionsView({ data, month, accent }: { data: Data; month: s
   const acc = (m: Movement) => accounts.find(a => a.id === accountOf(m, accounts));
 
   return (
-    <div className="space-y-4 px-4 pb-32 pt-2">
+    <div className="space-y-4 px-4 pb-32 pt-2 rail:pb-8">
       <div className="flex items-center justify-between gap-2">
         <Seg value={mode} options={[['list', 'Liste'], ['stats', 'Stats']]} onChange={v => { vibrateLight(); setMode(v); }} />
         {mode === 'list' && (
           <button type="button" onClick={() => { vibrateLight(); toggleCal(); }} className="flex h-9 w-9 items-center justify-center rounded-full"
-            style={{ backgroundColor: calOpen ? `${accent}26` : 'var(--bg-secondary)', color: calOpen ? accent : 'var(--text-secondary)' }} aria-label={calOpen ? 'Cacher le calendrier' : 'Afficher le calendrier'}>
+            style={{ backgroundColor: calOpen ? `${accent}26` : 'var(--bg-secondary)', color: calOpen ? 'var(--accent-ink)' : 'var(--text-secondary)' }} aria-label={calOpen ? 'Cacher le calendrier' : 'Afficher le calendrier'}>
             <CalendarDays size={18} />
           </button>
         )}
       </div>
 
       {mode === 'list' ? (
-        <>
-          <div className="rounded-2xl p-3" style={{ backgroundColor: 'var(--bg-card)' }}>
+        // iPad en paysage : calendrier et totaux à gauche (restent visibles), opérations à droite
+        <div className="space-y-4 wide:grid wide:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] wide:items-start wide:gap-4 wide:space-y-0">
+          <div className="rounded-2xl p-3 wide:sticky wide:top-2" style={{ backgroundColor: 'var(--bg-card)' }}>
             {calOpen && <MonthCalendar month={month} list={list} focus={focusDay} onPick={d => {
               vibrateLight(); setFocusDay(d);
               document.querySelector(`[data-day="${d}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -56,12 +57,12 @@ export function TransactionsView({ data, month, accent }: { data: Data; month: s
             <div className={`grid grid-cols-3 text-center ${calOpen ? 'mt-3 border-t pt-3' : ''}`} style={{ borderColor: 'var(--border-subtle)' }}>
               <button type="button" onClick={() => setFlow(f => (f === 'income' ? null : 'income'))} className="rounded-xl py-1" style={{ backgroundColor: flow === 'income' ? '#30D1581F' : 'transparent' }}>
                 <span className="block text-[13px]" style={{ color: 'var(--text-secondary)' }}>Entrées</span>
-                <span className="block whitespace-nowrap text-[16px] font-bold tabular-nums" style={{ color: '#30D158' }}>{euroShort(inn)}</span>
+                <span className="block whitespace-nowrap text-[16px] font-bold tabular-nums" style={{ color: 'var(--success-ink)' }}>{euroShort(inn)}</span>
               </button>
               <button type="button" onClick={() => setFlow(f => (f === 'expense' ? null : 'expense'))} className="rounded-xl py-1" style={{ backgroundColor: flow === 'expense' ? '#FF453A1F' : 'transparent' }}>
                 <span className="block whitespace-nowrap text-[13px]" style={{ color: 'var(--text-secondary)' }}>Toutes les sorties</span>
-                <span className="block whitespace-nowrap text-[16px] font-bold tabular-nums" style={{ color: '#FF453A' }}>{euroShort(out)}</span>
-                {advances > 0 && <span className="block whitespace-nowrap text-[11px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>dont avances {euroShort(advances)}</span>}
+                <span className="block whitespace-nowrap text-[16px] font-bold tabular-nums" style={{ color: 'var(--danger-ink)' }}>{euroShort(out)}</span>
+                {advances > 0 && <span className="block whitespace-nowrap text-xs tabular-nums" style={{ color: 'var(--text-secondary)' }}>dont avances {euroShort(advances)}</span>}
               </button>
               <div className="py-1">
                 <span className="block text-[13px]" style={{ color: 'var(--text-secondary)' }}>Solde</span>
@@ -69,6 +70,7 @@ export function TransactionsView({ data, month, accent }: { data: Data; month: s
               </div>
             </div>
           </div>
+          <div className="space-y-4">
           {days.length === 0 && <p className="py-8 text-center text-[15px]" style={{ color: 'var(--text-secondary)' }}>Aucune transaction ce mois-ci.</p>}
           {days.map(([d, ms]) => (
             <DayGroup key={d} day={d} ms={ms}>
@@ -76,7 +78,8 @@ export function TransactionsView({ data, month, accent }: { data: Data; month: s
                 route={m.type === 'transfer' && m.adjustDelta == null ? `${acc(m)?.name ?? '?'} → ${accounts.find(a => a.id === m.toAccountId)?.name ?? '?'}` : undefined} />)}
             </DayGroup>
           ))}
-        </>
+          </div>
+        </div>
       ) : (
         <Stats data={data} month={month} accent={accent} />
       )}
@@ -109,8 +112,8 @@ function MonthCalendar({ month, list, focus, onPick }: { month: string; list: Mo
             <button key={d} type="button" onClick={() => s && onPick(d)} className="flex h-[52px] flex-col items-center rounded-lg pt-1"
               style={{ backgroundColor: focus === d ? 'var(--bg-secondary)' : 'transparent', outline: d === today ? '1.5px solid var(--text-secondary)' : 'none' }}>
               <span className="text-[14px] font-semibold" style={{ color: 'var(--text-primary)' }}>{i + 1}</span>
-              {s && s.i > 0 && <span className="text-[10px] font-semibold leading-tight" style={{ color: '#30D158' }}>{short(s.i)}</span>}
-              {s && s.o > 0 && <span className="text-[10px] font-semibold leading-tight" style={{ color: '#FF453A' }}>{short(s.o)}</span>}
+              {s && s.i > 0 && <span className="text-[11px] font-semibold leading-tight" style={{ color: 'var(--success-ink)' }}>{short(s.i)}</span>}
+              {s && s.o > 0 && <span className="text-[11px] font-semibold leading-tight" style={{ color: 'var(--danger-ink)' }}>{short(s.o)}</span>}
             </button>
           );
         })}
@@ -163,27 +166,28 @@ function Stats({ data, month, accent }: { data: Data; month: string; accent: str
     return [
       { id: 'variable', label: 'Variables', value: sum(m => !m.fixed && !m.offBudget), color: '#0A84FF' },
       { id: 'fixed', label: 'Fixes passées', value: sum(m => !!m.fixed), color: '#8E8E93' },
-      { id: 'off', label: 'Hors budget', value: sum(m => !m.fixed && !!m.offBudget), color: '#FF9F0A' },
+      { id: 'off', label: 'Hors budget', value: sum(m => !m.fixed && !!m.offBudget), color: 'var(--warning-ink)' },
     ].filter(x => x.value > 0);
   }, [list, today]);
 
   return (
-    <div className="space-y-4">
-      <Seg value={kind} options={[['expense', 'Sorties'], ['income', 'Recettes']]} onChange={v => { setKind(v); setTrendCat('all'); }} />
+    // iPad en paysage : tendance sur toute la largeur, puis les anneaux deux par ligne
+    <div className="space-y-4 wide:grid wide:grid-cols-2 wide:items-start wide:gap-4 wide:space-y-0">
+      <div className="wide:col-span-2"><Seg value={kind} options={[['expense', 'Sorties'], ['income', 'Recettes']]} onChange={v => { setKind(v); setTrendCat('all'); }} /></div>
 
       {/* Tendance : combien, quel jour */}
-      <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-card)' }}>
+      <div className="rounded-2xl p-4 wide:col-span-2" style={{ backgroundColor: 'var(--bg-card)' }}>
         <div className="relative mb-2 flex items-center justify-between">
           <h3 className="text-[18px] font-bold" style={{ color: 'var(--text-primary)' }}>Tendance</h3>
           <button type="button" onClick={() => setPickOpen(o => !o)} className="flex items-center gap-1 rounded-full px-3 py-1 text-[14px] font-semibold"
-            style={{ backgroundColor: `${accent}22`, color: accent }}>
+            style={{ backgroundColor: `${accent}22`, color: 'var(--accent-ink)' }}>
             {trendCat === 'all' ? 'Toutes' : catOf(trendCat)?.name}<ChevronDown size={14} />
           </button>
           {pickOpen && (
             <div className="absolute right-0 top-9 z-10 max-h-72 w-56 overflow-y-auto overscroll-contain rounded-2xl p-1 shadow-xl" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
               {[{ id: 'all', name: 'Toutes' }, ...cats].map(c => (
                 <button key={c.id} type="button" onClick={() => { setTrendCat(c.id); setPickOpen(false); }}
-                  className="block w-full rounded-xl px-3 py-2.5 text-left text-[15px]" style={{ color: trendCat === c.id ? accent : 'var(--text-primary)', fontWeight: trendCat === c.id ? 700 : 400 }}>{c.name}</button>
+                  className="block w-full rounded-xl px-3 py-2.5 text-left text-[15px]" style={{ color: trendCat === c.id ? 'var(--accent-ink)' : 'var(--text-primary)', fontWeight: trendCat === c.id ? 700 : 400 }}>{c.name}</button>
               ))}
             </div>
           )}
@@ -199,7 +203,7 @@ function Stats({ data, month, accent }: { data: Data; month: string; accent: str
           <h3 className="text-[18px] font-bold" style={{ color: 'var(--text-primary)' }}>Catégories</h3>
           <Seg value={unit} options={[['pct', '%'], ['eur', '€']]} onChange={setUnit} />
         </div>
-        <Donut mode={unit} slices={byCat.map(([id, e]) => ({ id, value: e.v, color: id === ADV ? '#FF9F0A' : catOf(id)?.color ?? '#8E8E93', label: id === ADV ? 'Avances' : catOf(id)?.name ?? 'Autre' }))} onPick={open} />
+        <Donut mode={unit} slices={byCat.map(([id, e]) => ({ id, value: e.v, color: id === ADV ? 'var(--warning-ink)' : catOf(id)?.color ?? '#8E8E93', label: id === ADV ? 'Avances' : catOf(id)?.name ?? 'Autre' }))} onPick={open} />
       </div>
 
       {/* Fixes / variables : la part du mois déjà engagée d'office */}

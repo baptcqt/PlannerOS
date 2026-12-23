@@ -71,7 +71,8 @@ interface SportState {
   replaceAll: (workouts: HevyWorkout[], templates?: Record<string, HevyTemplate>, extras?: Partial<Extras>) => Promise<void>;
   setConnected: (v: boolean) => void;
   setGarminConnected: (v: boolean) => void;
-  pull: (code: string) => Promise<number>;
+  /** force : relit aussi la santé Garmin tout de suite (bouton Actualiser) */
+  pull: (code: string, force?: boolean) => Promise<number>;
   updatePlan: (patch: Partial<SportPlan>, code: string | null) => void;
   mergePlan: (remote: unknown) => void;
   setFocusDate: (d: string | null) => void;
@@ -163,11 +164,11 @@ export const useSportStore = create<SportState>((set, get) => ({
     set({ garminConnected: v });
   },
 
-  pull: async (code) => {
+  pull: async (code, force) => {
     if (get().syncing) return 0;
     set({ syncing: true, error: null });
     try {
-      const r = await callHevy(code, 'pull');
+      const r = await callHevy(code, 'pull', undefined, undefined, force);
       if (r.plan) get().mergePlan(r.plan);
       get().setConnected(!!r.connected);
       get().setGarminConnected(!!r.garmin);

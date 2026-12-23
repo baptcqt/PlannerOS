@@ -86,7 +86,7 @@ export function computeReminders(
     const dayTasks = getTasksForDate(tasks, date);
 
     for (const task of dayTasks) {
-      if (!task.startTime || task.isAllDay || task.completed) continue;
+      if (!task.startTime || task.isAllDay || task.completed || task.sharedDeleted) continue;
       const start = atTime(day, task.startTime);
       const id = baseId(task.id);
 
@@ -114,7 +114,7 @@ export function computeReminders(
         }
       }
 
-      if (options?.overdueRemindersEnabled && task.source !== 'calendar_ics') {
+      if (options?.overdueRemindersEnabled && task.source !== 'calendar_ics' && !task.sharedCal) {
         const fireAt = start + (task.durationMinutes + LATE_DELAY_MINUTES) * 60_000;
         if (inRange(fireAt)) {
           reminders.push({
@@ -184,7 +184,7 @@ export function isOverdue(
   now: Date,
   settings: Pick<AppSettings, 'includeRecurringInReschedule' | 'includeAllDayInReschedule'>
 ): boolean {
-  if (task.completed || !task.date || task.source === 'calendar_ics') return false;
+  if (task.completed || !task.date || task.source === 'calendar_ics' || task.sharedCal) return false; // partagée : la déplacer la déplacerait pour tous
   if (!settings.includeRecurringInReschedule && task.recurrence !== 'none') return false;
   if (!settings.includeAllDayInReschedule && task.isAllDay) return false;
   const today = toLocalDateStr(now);

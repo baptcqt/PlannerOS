@@ -6,7 +6,7 @@ import { garminConnect, garminDisconnect, GarminError, garminExtras, garminPull,
 import { connect, disconnect, getPlan, HevyError, listTemplates, listWorkouts, pull, savePlan, status } from '../_lib/hevy.js';
 
 export const POST = handle(async (req) => {
-  const data = (await readJson(req)) as { code?: unknown; action?: unknown; apiKey?: unknown; plan?: unknown } | null;
+  const data = (await readJson(req)) as { code?: unknown; action?: unknown; apiKey?: unknown; plan?: unknown; force?: unknown } | null;
   const code = normalizeCode(data?.code);
   if (!code) return json({ error: 'Active d’abord la synchro (Paramètres › Sauvegarde et synchro).' }, 400);
   const space = spaceId(code);
@@ -27,7 +27,7 @@ export const POST = handle(async (req) => {
         const errors: string[] = [];
         let hevyError: string | null = null, garminError: string | null = null;
         const h = await pull(space).catch((e: Error) => { hevyError = e.message; errors.push(e.message); return { connected: true as const, changed: 0 }; });
-        const g = await garminPull(space).catch((e: Error) => { garminError = e.message; errors.push(e.message); return { connected: true, changed: 0, healthAt: null }; });
+        const g = await garminPull(space, data?.force === true).catch((e: Error) => { garminError = e.message; errors.push(e.message); return { connected: true, changed: 0, healthAt: null }; });
         return json({
           connected: h.connected, garmin: g.connected,
           changed: (h.connected ? h.changed : 0) + g.changed,

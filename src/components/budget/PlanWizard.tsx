@@ -1,4 +1,5 @@
 // Préparer le mois : 4 écrans simples (recettes, fixes, budgets, récap). Le solde est porté par les comptes.
+import { onColor } from '@/lib/contrast';
 import { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronLeft, Lock, LockOpen, Plus, Sparkles, X } from 'lucide-react';
 import { buildLedger, KIND_LABEL, mainChecking, selectAccounts } from '@/budget/accounts';
@@ -118,7 +119,7 @@ export function PlanWizard({ month, open, onClose, initialStep = 0 }: { month: s
       <div className="mb-3 flex gap-1.5">
         {STEPS.map((_, i) => <span key={i} className="h-1 flex-1 rounded-full" style={{ backgroundColor: i <= step ? accent : 'var(--bg-secondary)' }} />)}
       </div>
-      <p className="text-[13px] font-semibold first-letter:uppercase" style={{ color: accent }}>{format(parseISO(`${month}-01`), 'MMMM yyyy', { locale: fr })} · {step + 1}/{STEPS.length}</p>
+      <p className="text-[13px] font-semibold first-letter:uppercase" style={{ color: 'var(--accent-ink)' }}>{format(parseISO(`${month}-01`), 'MMMM yyyy', { locale: fr })} · {step + 1}/{STEPS.length}</p>
       <h2 className="text-[22px] font-bold" style={{ color: 'var(--text-primary)' }}>{STEPS[step]}</h2>
     </div>
   );
@@ -147,7 +148,7 @@ export function PlanWizard({ month, open, onClose, initialStep = 0 }: { month: s
                 </button>
               ))}
             </div>
-            <button type="button" onClick={() => setAccountEdit({ open: true })} className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-[15px] font-semibold" style={{ backgroundColor: `${accent}1F`, color: accent }}>
+            <button type="button" onClick={() => setAccountEdit({ open: true })} className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-[15px] font-semibold" style={{ backgroundColor: `${accent}1F`, color: 'var(--accent-ink)' }}>
               <Plus size={18} /> Ajouter un compte ou une carte
             </button>
             <p className="px-1 text-[12px] leading-snug" style={{ color: 'var(--text-secondary)' }}>Le solde se corrige ensuite dans Comptes › Ajuster le solde (à une date précise si besoin).</p>
@@ -160,7 +161,7 @@ export function PlanWizard({ month, open, onClose, initialStep = 0 }: { month: s
               <span className="contents">
                 {[`${month}-01`, ...(month === toLocalDateStr().slice(0, 7) && toLocalDateStr() !== `${month}-01` ? [toLocalDateStr()] : [])].map(v => (
                   <button key={v} type="button" onClick={() => set({ start: v })} className="rounded-full px-3 py-1.5 text-[13px] font-semibold"
-                    style={{ backgroundColor: d.start === v ? accent : 'var(--bg-card)', color: d.start === v ? '#fff' : 'var(--text-primary)' }}>
+                    style={{ backgroundColor: d.start === v ? accent : 'var(--bg-card)', color: d.start === v ? 'var(--on-accent)' : 'var(--text-primary)' }}>
                     {v.endsWith('-01') ? 'Le 1er' : `Aujourd'hui (${Number(v.slice(8, 10))})`}
                   </button>
                 ))}
@@ -190,10 +191,10 @@ export function PlanWizard({ month, open, onClose, initialStep = 0 }: { month: s
             <div className="sticky top-0 z-10 -mx-5 px-5 pb-2 pt-1" style={{ backgroundColor: 'var(--bg-card)' }}>
               <div className="flex items-baseline justify-between rounded-2xl px-4 py-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
                 <span className="text-sm" style={{ color: 'var(--text-secondary)' }}>Reste pour l'épargne{startDay > 1 ? ` (du ${startDay} au ${dim})` : ''}</span>
-                <span className="text-[19px] font-bold tabular-nums" style={{ color: savings < 0 ? '#FF453A' : '#30D158' }}>{euro(savings)}</span>
+                <span className="text-[19px] font-bold tabular-nums" style={{ color: savings < 0 ? 'var(--danger-ink)' : 'var(--success-ink)' }}>{euro(savings)}</span>
               </div>
               <button type="button" onClick={() => { vibrateLight(); set({ budgets: Object.fromEntries(expenseCats.map(c => [c.id, d.budgets[c.id] || txt(Math.round((avg3[c.id] ?? 0) / 10) * 10)])) }); }}
-                className="mt-2 flex items-center gap-1.5 text-[13px] font-semibold" style={{ color: accent }}>
+                className="mt-2 flex items-center gap-1.5 text-[13px] font-semibold" style={{ color: 'var(--accent-ink)' }}>
                 <Sparkles size={14} /> Remplir les cases vides avec la moyenne sur 3 mois
               </button>
             </div>
@@ -210,7 +211,7 @@ export function PlanWizard({ month, open, onClose, initialStep = 0 }: { month: s
                     </p>
                   </div>
                   <button type="button" onClick={() => set({ strict: strict ? d.strict.filter(x => x !== c.id) : [...d.strict, c.id] })}
-                    aria-label={strict ? 'Plafond strict' : 'Pas de plafond strict'} className="p-1.5" style={{ color: strict ? '#FF9F0A' : 'var(--text-secondary)', opacity: strict ? 1 : 0.5 }}>
+                    aria-label={strict ? 'Plafond strict' : 'Pas de plafond strict'} className="p-1.5" style={{ color: strict ? 'var(--warning-ink)' : 'var(--text-secondary)', opacity: strict ? 1 : 0.5 }}>
                     {strict ? <Lock size={17} /> : <LockOpen size={17} />}
                   </button>
                   <input value={d.budgets[c.id] ?? ''} onChange={e => set({ budgets: { ...d.budgets, [c.id]: e.target.value.replace(/[^\d,.]/g, '') } })}
@@ -235,7 +236,7 @@ export function PlanWizard({ month, open, onClose, initialStep = 0 }: { month: s
           <div className="space-y-4">
             <div className="rounded-2xl p-4 text-center" style={{ backgroundColor: `${accent}1F` }}>
               <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>Ton budget par jour</p>
-              <p className="text-[40px] font-bold tabular-nums" style={{ color: accent }}>{euro(variableTotal / periodDays)}</p>
+              <p className="text-[40px] font-bold tabular-nums" style={{ color: 'var(--accent-ink)' }}>{euro(variableTotal / periodDays)}</p>
               <p className="text-[13px]" style={{ color: 'var(--text-secondary)' }}>{euro(variableTotal)} du {startDay} au {dim} ({periodDays} jours)</p>
             </div>
             {main && <p className="px-1 text-[13px]" style={{ color: 'var(--text-secondary)' }}>Solde actuel de {main.name} : <b className="tabular-nums" style={{ color: 'var(--text-primary)' }}>{euro(ledger.balance(main.id))}</b> (il vient de tes comptes, pas du plan).</p>}
@@ -245,7 +246,7 @@ export function PlanWizard({ month, open, onClose, initialStep = 0 }: { month: s
               <Recap label="− Budget variable" value={-variableTotal} />
               <Recap label="= Épargne prévue" value={savings} bold color={savings < 0 ? '#FF453A' : '#30D158'} />
             </div>
-            {savings < 0 && <p className="text-sm" style={{ color: '#FF453A' }}>Tes dépenses prévues dépassent tes recettes de {euro(-savings)}. Baisse un budget ou valide quand même.</p>}
+            {savings < 0 && <p className="text-sm" style={{ color: 'var(--danger-ink)' }}>Tes dépenses prévues dépassent tes recettes de {euro(-savings)}. Baisse un budget ou valide quand même.</p>}
           </div>
         )}
       </div>
@@ -256,7 +257,7 @@ export function PlanWizard({ month, open, onClose, initialStep = 0 }: { month: s
           </button>
         )}
         <button type="button" disabled={!canNext} onClick={() => { vibrateLight(); if (step < STEPS.length - 1) setStep(step + 1); else finish(); }}
-          className="flex flex-1 items-center justify-center gap-2 rounded-2xl py-3.5 text-[16px] font-bold text-white disabled:opacity-40" style={{ backgroundColor: accent }}>
+          className="flex flex-1 items-center justify-center gap-2 rounded-2xl py-3.5 text-[16px] font-bold text-[color:var(--on-accent)] disabled:opacity-40" style={{ backgroundColor: accent }}>
           {step < STEPS.length - 1 ? 'Suivant' : <><Check size={20} strokeWidth={3} /> Valider le plan</>}
         </button>
       </div>
@@ -296,7 +297,7 @@ function Lines({ lines, onChange, categories, last, accent, addLabel, dayLabel, 
                 <button type="button" onClick={() => upd(l.id, { on: !l.on })} aria-label={l.on ? 'Retirer' : 'Garder'}
                   className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full"
                   style={{ backgroundColor: l.on ? accent : 'transparent', border: l.on ? 'none' : '2px solid var(--text-secondary)' }}>
-                  {l.on && <Check size={14} color="#FFFFFF" strokeWidth={3} />}
+                  {l.on && <Check size={14} color="var(--on-accent)" strokeWidth={3} />}
                 </button>
               )}
               <button type="button" onClick={() => setOpenPicker(openPicker?.id === l.id && openPicker.what === 'cat' ? null : { id: l.id, what: 'cat' })}
@@ -312,11 +313,11 @@ function Lines({ lines, onChange, categories, last, accent, addLabel, dayLabel, 
             </div>
             <div className="mt-2 flex items-center justify-between gap-2 pl-[46px]">
               <button type="button" onClick={() => setOpenPicker(openPicker?.id === l.id && openPicker.what === 'day' ? null : { id: l.id, what: 'day' })}
-                className="flex-shrink-0 whitespace-nowrap text-[13px] font-semibold" style={{ color: l.day || !l.on ? accent : '#FF453A' }}>{l.day ? `${dayLabel} le ${l.day}` : `${dayLabel} le … (choisis le jour)`}</button>
+                className="flex-shrink-0 whitespace-nowrap text-[13px] font-semibold" style={{ color: l.day || !l.on ? 'var(--accent-ink)' : 'var(--danger-ink)' }}>{l.day ? `${dayLabel} le ${l.day}` : `${dayLabel} le … (choisis le jour)`}</button>
               {last && c && last[c.id] != null && <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>Mois dernier {euro(last[c.id])}</span>}
               {annual && (
                 <select value={l.month ?? 0} onChange={e => upd(l.id, { month: Number(e.target.value) || undefined })} aria-label="Fréquence"
-                  className="min-w-0 max-w-[60%] truncate rounded-lg bg-transparent px-1 py-0.5 text-right font-medium outline-none" style={{ color: l.month ? '#FF9F0A' : 'var(--text-secondary)', fontSize: 12 }}>
+                  className="min-w-0 max-w-[60%] truncate rounded-lg bg-transparent px-1 py-0.5 text-right font-medium outline-none" style={{ color: l.month ? 'var(--warning-ink)' : 'var(--text-secondary)', fontSize: 12 }}>
                   <option value={0}>chaque mois</option>
                   {MONTHS.map((m, i) => <option key={m} value={i + 1}>chaque année en {m}</option>)}
                 </select>
@@ -336,7 +337,7 @@ function Lines({ lines, onChange, categories, last, accent, addLabel, dayLabel, 
               <label className="mt-1.5 flex items-center gap-1.5 pl-[46px] text-[13px]" style={{ color: 'var(--text-secondary)' }}>
                 <span className="whitespace-nowrap">Sous-catégorie</span>
                 <select value={l.subcategory ?? ''} onChange={e => upd(l.id, { subcategory: e.target.value || undefined })} aria-label="Sous-catégorie"
-                  className="min-w-0 flex-1 truncate bg-transparent font-semibold outline-none" style={{ color: l.subcategory ? 'var(--text-primary)' : '#FF9F0A', fontSize: 13 }}>
+                  className="min-w-0 flex-1 truncate bg-transparent font-semibold outline-none" style={{ color: l.subcategory ? 'var(--text-primary)' : 'var(--warning-ink)', fontSize: 13 }}>
                   <option value="">à choisir</option>
                   {c.subcategories.map(x => <option key={x} value={x}>{x}</option>)}
                 </select>
@@ -345,7 +346,7 @@ function Lines({ lines, onChange, categories, last, accent, addLabel, dayLabel, 
             <label className="mt-1.5 flex items-center gap-1.5 pl-[46px] text-[13px]" style={{ color: 'var(--text-secondary)' }}>
               <span className="whitespace-nowrap">Jusqu'à</span>
               <select value={l.until ?? ''} onChange={e => upd(l.id, { until: e.target.value || undefined })} aria-label="Date de fin"
-                className="min-w-0 flex-1 truncate bg-transparent font-semibold outline-none" style={{ color: l.until ? '#FF9F0A' : 'var(--text-primary)', fontSize: 13 }}>
+                className="min-w-0 flex-1 truncate bg-transparent font-semibold outline-none" style={{ color: l.until ? 'var(--warning-ink)' : 'var(--text-primary)', fontSize: 13 }}>
                 <option value="">sans date de fin</option>
                 {Array.from({ length: 24 }, (_, i) => format(addMonths(parseISO(`${month}-01`), i), 'yyyy-MM')).map(m => (
                   <option key={m} value={m}>{format(parseISO(`${m}-01`), 'MMMM yyyy', { locale: fr })}{m === month ? ' (ce mois-ci)' : ''}</option>
@@ -356,7 +357,7 @@ function Lines({ lines, onChange, categories, last, accent, addLabel, dayLabel, 
               <div className="mt-2 grid grid-cols-7 gap-1">
                 {Array.from({ length: 31 }, (_, i) => i + 1).map(n => (
                   <button key={n} type="button" onClick={() => { upd(l.id, { day: n }); setOpenPicker(null); }}
-                    className="aspect-square rounded-full text-[13px] font-semibold tabular-nums" style={l.day === n ? { backgroundColor: accent, color: '#FFFFFF' } : { color: 'var(--text-primary)' }}>{n}</button>
+                    className="aspect-square rounded-full text-[13px] font-semibold tabular-nums" style={l.day === n ? { backgroundColor: accent, color: 'var(--on-accent)' } : { color: 'var(--text-primary)' }}>{n}</button>
                 ))}
               </div>
             )}
@@ -364,7 +365,7 @@ function Lines({ lines, onChange, categories, last, accent, addLabel, dayLabel, 
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {categories.filter(k => !k.hidden).map(k => (
                   <button key={k.id} type="button" onClick={() => { upd(l.id, { categoryId: k.id, subcategory: k.id === l.categoryId ? l.subcategory : undefined }); setOpenPicker(null); }}
-                    className="rounded-full px-2.5 py-1 text-[12px] font-medium" style={k.id === l.categoryId ? { backgroundColor: k.color, color: '#FFFFFF' } : { backgroundColor: 'var(--bg-card)', color: 'var(--text-primary)' }}>{k.name}</button>
+                    className="rounded-full px-2.5 py-1 text-[12px] font-medium" style={k.id === l.categoryId ? { backgroundColor: k.color, color: onColor(k.color) } : { backgroundColor: 'var(--bg-card)', color: 'var(--text-primary)' }}>{k.name}</button>
                 ))}
               </div>
             )}
@@ -372,7 +373,7 @@ function Lines({ lines, onChange, categories, last, accent, addLabel, dayLabel, 
         );
       })}
       <button type="button" onClick={() => onChange([...lines, { id: generateId(), categoryId: categories[categories.length - 1]?.id ?? '', amount: 0, amountText: '', on: true }])}
-        className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-[15px] font-semibold" style={{ backgroundColor: `${accent}1F`, color: accent }}>
+        className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-[15px] font-semibold" style={{ backgroundColor: `${accent}1F`, color: 'var(--accent-ink)' }}>
         <Plus size={18} /> {addLabel}
       </button>
     </div>

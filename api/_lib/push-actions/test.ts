@@ -1,5 +1,5 @@
 // POST /api/push/test : envoie immédiatement une notification de test à l'appareil
-import { handle, json, parseSubscription, readJson, sendPush } from '../_lib/push.js';
+import { handle, json, parseSubscription, readJson, sendPush } from '../push.js';
 
 export const POST = handle(async (req) => {
   const data = (await readJson(req)) as { subscription?: unknown } | null;

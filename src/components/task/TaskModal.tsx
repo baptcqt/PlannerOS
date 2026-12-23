@@ -1,9 +1,12 @@
 // Modale de création/édition de tâches (bottom sheet 2 étapes, fidèle aux captures Structured)
+import { isReservedColor } from '@/lib/anchors';
+import { EnergyIcon } from '@/components/common/EnergyIcon';
+import { onColor, ink } from '@/lib/contrast';
 import { motion, AnimatePresence, useDragControls } from 'framer-motion';
 import { useState, useEffect, useRef } from 'react';
 import {
   X, ChevronRight, ChevronLeft, Bell, Repeat, Zap,
-  Plus, Trash2, Calendar, Clock, Sun, Layers, Lock
+  Plus, Trash2, Calendar, Clock, Sun, Layers, Lock, Check
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
@@ -12,6 +15,7 @@ import { parseTaskTitle } from '@/lib/nlp';
 import { getEstimationStats, isSignificant, formatRatio, suggestDuration } from '@/lib/estimation';
 import { IconPicker } from './IconPicker';
 import { CategoryPicker } from './CategoryPicker';
+import { CalendarPicker } from './CalendarPicker';
 import { ExactDuration } from '@/components/common/ExactDuration';
 import { SHEET_LARGE } from '@/components/sport/BottomSheet';
 import { sportCategory } from '@/lib/categories';
@@ -62,11 +66,11 @@ const ALERT_PRESETS = [
 ];
 
 const ENERGY_OPTIONS: { label: string; value: EnergyLevel }[] = [
-  { label: '⚡ Recharge', value: -1 },
-  { label: '— Neutre', value: 0 },
-  { label: '🔥 Faible', value: 1 },
-  { label: '🔥🔥 Modéré', value: 2 },
-  { label: '🔥🔥🔥 Élevé', value: 3 },
+  { label: 'Recharge', value: -1 },
+  { label: 'Neutre', value: 0 },
+  { label: 'Faible', value: 1 },
+  { label: 'Modéré', value: 2 },
+  { label: 'Élevé', value: 3 },
 ];
 
 
@@ -90,6 +94,7 @@ export function TaskModal() {
       updateSettings: state.updateSettings,
     }))
   );
+  const isAnchor = useAppStore(s => !!(s.taskDraft?.id && s.tasks.find(t => t.id === s.taskDraft!.id)?.anchor));
 
   const { vibrateMedium } = useHaptics();
   const dragControls = useDragControls();
@@ -332,13 +337,13 @@ export function TaskModal() {
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={{ top: 0, bottom: 0.7 }}
             onDragEnd={(_, info) => { if (info.offset.y > 110 || info.velocity.y > 600) closeModal(); }}
-            className="fixed bottom-0 left-0 right-0 z-50 overflow-hidden rounded-t-3xl pb-safe mx-auto max-w-md flex flex-col"
+            className="fixed bottom-0 left-0 right-0 z-50 overflow-hidden rounded-t-3xl pb-safe mx-auto max-w-[var(--sheet-w)] flex flex-col"
             style={{ backgroundColor: 'var(--bg-card)', height: SHEET_LARGE }}
           >
             {/* En-tête plein couleur : on le tire vers le bas pour fermer (sauf l'icône et le titre) */}
             <div
               className="px-5 pt-1.5 pb-4 transition-colors duration-200"
-              style={{ backgroundColor: taskDraft.color, touchAction: 'none' }}
+              style={{ backgroundColor: taskDraft.color, touchAction: 'none', color: onColor(taskDraft.color) }}
               onPointerDown={e => dragControls.start(e)}
             >
               <div className="mx-auto mb-1.5 h-1 w-10 rounded-full bg-white/50" aria-hidden />
@@ -348,14 +353,14 @@ export function TaskModal() {
                   whileTap={{ scale: 0.88 }}
                   onClick={closeModal}
                   onPointerDown={e => e.stopPropagation()}
-                  className="flex h-9 w-9 items-center justify-center rounded-full"
+                  className="flex h-11 w-11 items-center justify-center rounded-full"
                   style={{ backgroundColor: 'rgba(0,0,0,0.28)' }}
                   aria-label="Fermer"
                 >
                   <X size={18} color="#FFFFFF" />
                 </motion.button>
 
-                <span className="text-xs font-semibold uppercase tracking-wider text-white/85">
+                <span className="text-xs font-semibold uppercase tracking-wider opacity-85">
                   {taskDraft.id ? 'Modifier' : 'Nouvelle tâche'} · {taskModalStep}/2
                 </span>
               </div>
@@ -386,10 +391,10 @@ export function TaskModal() {
                       }
                     }}
                     placeholder="Que veux-tu faire ?"
-                    className="w-full bg-transparent text-lg font-semibold text-white outline-none placeholder-white/60 border-b border-white/50 pb-1"
+                    className="w-full bg-transparent text-lg font-semibold text-current outline-none placeholder:text-current placeholder:opacity-60 border-b border-current/50 pb-1"
                   />
                   {taskDraft.startTime && (
-                    <p className="text-xs text-white/85 mt-1 font-medium">
+                    <p className="text-xs opacity-85 mt-1 font-medium">
                       {taskDraft.startTime} – {endTimeValue} · {formatDuration(taskDraft.durationMinutes)}
                     </p>
                   )}
@@ -450,13 +455,23 @@ export function TaskModal() {
                               </span>
                               <span>
                                 <span className="block text-sm font-semibold leading-tight" style={{ color: 'var(--text-primary)' }}>{tpl.title}</span>
-                                <span className="block text-[11px]" style={{ color: 'var(--text-secondary)' }}>{formatDuration(tpl.durationMinutes)}</span>
+                                <span className="block text-xs" style={{ color: 'var(--text-secondary)' }}>{formatDuration(tpl.durationMinutes)}</span>
                               </span>
                             </motion.button>
                           ))}
                         </div>
                       </div>
                     )}
+
+                    {/* Calendrier : le mien, ou un calendrier partagé (prend sa couleur) */}
+                    {!isAnchor && <CalendarPicker
+                      selected={taskDraft.sharedCal}
+                      locked={!!taskDraft.id && !!tasks.find(t => t.id === taskDraft.id)?.sharedCal}
+                      onSelect={(cal, color) => {
+                        if (color) colorTouchedRef.current = true;
+                        setTaskDraft({ sharedCal: cal, ...(color ? { color } : {}), ...(cal && !taskDraft.date ? { date: toLocalDateStr() } : {}) });
+                      }}
+                    />}
 
                     {/* Catégorie : donne la couleur et l'icône (modifiables ensuite) */}
                     <CategoryPicker
@@ -478,13 +493,13 @@ export function TaskModal() {
                       }}
                     />
 
-                    {/* Couleurs rapides */}
-                    <div>
+                    {/* Couleurs rapides (le lever et le coucher gardent leur couleur réservée) */}
+                    {!isAnchor && <div>
                       <h4 className="text-xs font-semibold uppercase mb-2.5" style={{ color: 'var(--text-secondary)' }}>
                         Couleur
                       </h4>
                       <div className="flex gap-2.5 flex-wrap">
-                        {[...new Set([...COLOR_PALETTE, ...(settings.customPalette ?? [])])].map(color => (
+                        {[...new Set([...COLOR_PALETTE, ...(settings.customPalette ?? [])])].filter(c => !isReservedColor(c)).map(color => (
                           <motion.button
                             key={color}
                             type="button"
@@ -493,7 +508,7 @@ export function TaskModal() {
                               colorTouchedRef.current = true;
                               setTaskDraft({ color });
                             }}
-                            className="h-9 w-9 rounded-full border-2 transition-transform"
+                            className="tap44 h-9 w-9 rounded-full border-2 transition-transform"
                             style={{
                               backgroundColor: color,
                               borderColor: taskDraft.color === color ? '#FFFFFF' : 'transparent',
@@ -503,7 +518,7 @@ export function TaskModal() {
                           />
                         ))}
                       </div>
-                    </div>
+                    </div>}
 
                     {/* Suggestions : tâches en attente dans la Boîte de réception */}
                     {settings.smartSuggestionsEnabled && !taskDraft.title && !taskDraft.id && taskDraft.date && (
@@ -604,10 +619,11 @@ export function TaskModal() {
                       className="mt-1 flex w-full items-center justify-center gap-2 rounded-full py-4 min-h-[52px]"
                       style={{
                         backgroundColor: taskDraft.title.trim() ? taskDraft.color : 'var(--bg-secondary)',
+                        color: taskDraft.title.trim() ? onColor(taskDraft.color) : 'var(--text-secondary)',
                       }}
                     >
-                      <span className="font-bold text-white text-base">Continuer</span>
-                      <ChevronRight size={18} className="text-white" />
+                      <span className="font-bold text-base">Continuer</span>
+                      <ChevronRight size={18} />
                     </motion.button>
                   </motion.div>
                 )}
@@ -623,7 +639,7 @@ export function TaskModal() {
                     <button
                       type="button"
                       onClick={() => setModalStep(1)}
-                      className="flex items-center gap-1.5 self-start py-1"
+                      className="flex min-h-11 items-center gap-1.5 self-start py-1"
                     >
                       <ChevronLeft size={16} style={{ color: 'var(--text-secondary)' }} />
                       <span className="text-sm font-medium" style={{ color: 'var(--text-secondary)' }}>
@@ -640,21 +656,22 @@ export function TaskModal() {
                         {[
                           { label: "Aujourd'hui", value: todayStr },
                           { label: 'Demain', value: tomorrowStr },
-                          { label: 'Boîte de réception', value: null },
+                          // La boîte est personnelle : pas pour une tâche partagée
+                          ...(taskDraft.sharedCal ? [] : [{ label: 'Boîte de réception', value: null }]),
                         ].map(({ label, value }) => (
                           <motion.button
                             key={label}
                             type="button"
                             whileTap={{ scale: 0.94 }}
                             onClick={() => setTaskDraft({ date: value })}
-                            className="rounded-xl px-3.5 py-2 min-h-[40px]"
+                            className="rounded-xl px-3.5 py-2 min-h-11"
                             style={{
                               backgroundColor: taskDraft.date === value ? taskDraft.color : 'var(--bg-secondary)',
                             }}
                           >
                             <span
                               className="text-sm font-medium"
-                              style={{ color: taskDraft.date === value ? '#FFFFFF' : 'var(--text-primary)' }}
+                              style={{ color: taskDraft.date === value ? onColor(taskDraft.color) : 'var(--text-primary)' }}
                             >
                               {label}
                             </span>
@@ -664,6 +681,7 @@ export function TaskModal() {
 
                       <input
                         type="date"
+                        aria-label="Date"
                         value={taskDraft.date ?? ''}
                         onChange={e => setTaskDraft({ date: e.target.value || null })}
                         className="w-full rounded-xl px-3 py-2.5 outline-none"
@@ -684,8 +702,11 @@ export function TaskModal() {
                       </div>
                       <button
                         type="button"
+                        role="switch"
+                        aria-checked={taskDraft.isAllDay}
+                        aria-label="Toute la journée"
                         onClick={() => setTaskDraft({ isAllDay: !taskDraft.isAllDay })}
-                        className="h-7 w-12 rounded-full p-1 transition-colors"
+                        className="tap44 h-7 w-12 rounded-full p-1 transition-colors"
                         style={{ backgroundColor: taskDraft.isAllDay ? taskDraft.color : 'var(--border-subtle)' }}
                       >
                         <div
@@ -707,10 +728,11 @@ export function TaskModal() {
                         </div>
                         <button
                           type="button"
+                          role="switch"
                           aria-label="Horaire fixe"
-                          aria-pressed={!!taskDraft.fixedTime}
+                          aria-checked={!!taskDraft.fixedTime}
                           onClick={() => setTaskDraft({ fixedTime: !taskDraft.fixedTime })}
-                          className="h-7 w-12 flex-shrink-0 rounded-full p-1 transition-colors"
+                          className="tap44 h-7 w-12 flex-shrink-0 rounded-full p-1 transition-colors"
                           style={{ backgroundColor: taskDraft.fixedTime ? taskDraft.color : 'var(--border-subtle)' }}
                         >
                           <div className="h-5 w-5 rounded-full bg-white transition-transform" style={{ transform: taskDraft.fixedTime ? 'translateX(20px)' : 'translateX(0)' }} />
@@ -728,6 +750,7 @@ export function TaskModal() {
                             </h4>
                             <input
                               type="time"
+                              aria-label="Heure de début"
                               value={taskDraft.startTime ?? ''}
                               onChange={e => setTaskDraft({ startTime: e.target.value || null })}
                               className="w-full rounded-xl px-3 py-2.5 outline-none"
@@ -741,6 +764,7 @@ export function TaskModal() {
                             </h4>
                             <input
                               type="time"
+                              aria-label="Heure de fin"
                               value={endTimeValue}
                               onChange={e => handleEndTimeChange(e.target.value)}
                               className="w-full rounded-xl px-3 py-2.5 outline-none"
@@ -768,7 +792,7 @@ export function TaskModal() {
                             <h4 className="text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>
                               Durée
                             </h4>
-                            <span className="text-xs font-semibold" style={{ color: taskDraft.color }}>
+                            <span className="text-xs font-semibold" style={{ color: ink(taskDraft.color) }}>
                               {formatDuration(taskDraft.durationMinutes)}
                             </span>
                           </div>
@@ -779,7 +803,7 @@ export function TaskModal() {
                                 type="button"
                                 whileTap={{ scale: 0.92 }}
                                 onClick={() => handleDurationSelect(preset.value)}
-                                className="rounded-xl py-2.5 min-h-[42px] flex items-center justify-center"
+                                className="rounded-xl py-2.5 min-h-11 flex items-center justify-center"
                                 style={{
                                   backgroundColor:
                                     taskDraft.durationMinutes === preset.value ? taskDraft.color : 'var(--bg-secondary)',
@@ -788,7 +812,7 @@ export function TaskModal() {
                                 <span
                                   className="text-xs font-semibold"
                                   style={{
-                                    color: taskDraft.durationMinutes === preset.value ? '#FFFFFF' : 'var(--text-primary)',
+                                    color: taskDraft.durationMinutes === preset.value ? onColor(taskDraft.color) : 'var(--text-primary)',
                                   }}
                                 >
                                   {preset.label}
@@ -808,7 +832,7 @@ export function TaskModal() {
                               style={{ backgroundColor: `${taskDraft.color}18`, color: 'var(--text-primary)' }}
                             >
                               ⏱️ En mode Focus, tes tâches prennent en moyenne <strong>{formatRatio(estimation.ratio)}</strong> du
-                              temps prévu. Prévoir plutôt <strong style={{ color: taskDraft.color }}>{formatDuration(suggestedDuration)}</strong> ?
+                              temps prévu. Prévoir plutôt <strong style={{ color: ink(taskDraft.color) }}>{formatDuration(suggestedDuration)}</strong> ?
                             </button>
                           )}
                         </div>
@@ -855,12 +879,12 @@ export function TaskModal() {
                                     type="button"
                                     whileTap={{ scale: 0.92 }}
                                     onClick={() => chooseOption(opt.value)}
-                                    className="rounded-xl px-3 py-2 min-h-[40px]"
+                                    className="rounded-xl px-3 py-2 min-h-11"
                                     style={{ backgroundColor: active ? taskDraft.color : 'var(--bg-secondary)' }}
                                   >
                                     <span
                                       className="text-sm font-medium"
-                                      style={{ color: active ? '#FFFFFF' : 'var(--text-primary)' }}
+                                      style={{ color: active ? onColor(taskDraft.color) : 'var(--text-primary)' }}
                                     >
                                       {opt.label}
                                     </span>
@@ -920,12 +944,12 @@ export function TaskModal() {
                               type="button"
                               whileTap={{ scale: 0.92 }}
                               onClick={() => handleToggleAlert(preset.value)}
-                              className="rounded-xl px-3 py-2 min-h-[40px]"
+                              className="rounded-xl px-3 py-2 min-h-11"
                               style={{ backgroundColor: active ? taskDraft.color : 'var(--bg-secondary)' }}
                             >
                               <span
                                 className="text-sm font-medium"
-                                style={{ color: active ? '#FFFFFF' : 'var(--text-primary)' }}
+                                style={{ color: active ? onColor(taskDraft.color) : 'var(--text-primary)' }}
                               >
                                 {preset.label}
                               </span>
@@ -948,21 +972,42 @@ export function TaskModal() {
                               type="button"
                               whileTap={{ scale: 0.92 }}
                               onClick={() => setTaskDraft({ energyLevel: opt.value })}
-                              className="rounded-xl px-3 py-2 min-h-[40px]"
+                              className="flex items-center gap-1.5 rounded-xl px-3 py-2 min-h-11"
+                              aria-pressed={taskDraft.energyLevel === opt.value}
                               style={{
                                 backgroundColor:
                                   taskDraft.energyLevel === opt.value ? taskDraft.color : 'var(--bg-secondary)',
+                                color: taskDraft.energyLevel === opt.value ? onColor(taskDraft.color) : 'var(--text-primary)',
                               }}
                             >
-                              <span
-                                className="text-sm font-medium"
-                                style={{ color: taskDraft.energyLevel === opt.value ? '#FFFFFF' : 'var(--text-primary)' }}
-                              >
+                              <EnergyIcon level={opt.value} size={13} mono={taskDraft.energyLevel === opt.value} />
+                              <span className="text-sm font-medium">
                                 {opt.label}
                               </span>
                             </motion.button>
                           ))}
                         </div>
+                      </div>
+                    )}
+
+                    {/* Boîte : mettre la liste dans la file (même chose que glisser vers la droite) */}
+                    {taskDraft.date === null && taskDraft.recurrence === 'none' && taskDraft.subtasks.length > 0 && (
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Dans la file</span>
+                          <p className="mt-0.5 text-xs" style={{ color: 'var(--text-secondary)' }}>Ses étapes passent dans le cockpit, une à la fois</p>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-label="Dans la file"
+                          aria-checked={!!taskDraft.queued}
+                          onClick={() => setTaskDraft({ queued: !taskDraft.queued })}
+                          className="tap44 h-7 w-12 flex-shrink-0 rounded-full p-1 transition-colors"
+                          style={{ backgroundColor: taskDraft.queued ? taskDraft.color : 'var(--border-subtle)' }}
+                        >
+                          <div className="h-5 w-5 rounded-full bg-white transition-transform" style={{ transform: taskDraft.queued ? 'translateX(20px)' : 'translateX(0)' }} />
+                        </button>
                       </div>
                     )}
 
@@ -974,17 +1019,30 @@ export function TaskModal() {
 
                       {taskDraft.subtasks.map(subtask => (
                         <div key={subtask.id} className="flex items-center gap-2 mb-2">
+                          {/* Cocher / décocher une étape (faite = barrée) ; récurrentes : par occurrence, depuis l'agenda */}
+                          {taskDraft.recurrence === 'none' && <button
+                            type="button"
+                            onClick={() => setTaskDraft({ subtasks: taskDraft.subtasks.map(s => s.id === subtask.id ? { ...s, completed: !s.completed, doneAt: !s.completed ? Date.now() : undefined } : s) })}
+                            className="flex h-11 w-9 flex-shrink-0 items-center justify-center"
+                            aria-label={subtask.completed ? `Décocher ${subtask.title}` : `Cocher ${subtask.title}`}
+                          >
+                            <span className="flex h-[22px] w-[22px] items-center justify-center rounded-full border-2"
+                              style={{ borderColor: taskDraft.color, backgroundColor: subtask.completed ? taskDraft.color : 'transparent' }}>
+                              {subtask.completed && <Check size={12} color={onColor(taskDraft.color)} strokeWidth={3} />}
+                            </span>
+                          </button>}
                           <input
                             value={subtask.title}
                             onChange={e => setTaskDraft({ subtasks: taskDraft.subtasks.map(s => s.id === subtask.id ? { ...s, title: e.target.value } : s) })}
                             onBlur={e => { if (!e.target.value.trim()) handleRemoveSubtask(subtask.id); }}
                             className="min-w-0 flex-1 rounded-xl px-3 py-2.5 text-sm outline-none"
-                            style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
+                            style={{ backgroundColor: 'var(--bg-secondary)', color: subtask.completed ? 'var(--text-secondary)' : 'var(--text-primary)', textDecoration: subtask.completed ? 'line-through' : 'none' }}
                             aria-label="Modifier la sous-tâche"
                           />
                           <button
                             type="button"
                             onClick={() => handleRemoveSubtask(subtask.id)}
+                            aria-label={`Supprimer l'étape ${subtask.title}`}
                             className="flex h-11 w-11 items-center justify-center rounded-xl"
                             style={{ backgroundColor: 'var(--bg-secondary)' }}
                           >
@@ -1006,6 +1064,7 @@ export function TaskModal() {
                         <button
                           type="button"
                           onClick={handleAddSubtask}
+                          aria-label="Ajouter l’étape"
                           className="flex h-11 w-11 items-center justify-center rounded-xl"
                           style={{ backgroundColor: 'var(--bg-secondary)' }}
                         >
@@ -1035,9 +1094,9 @@ export function TaskModal() {
                       whileTap={{ scale: 0.96 }}
                       onClick={handleSave}
                       className="mt-2 w-full rounded-full py-4 min-h-[52px]"
-                      style={{ backgroundColor: taskDraft.color }}
+                      style={{ backgroundColor: taskDraft.color, color: onColor(taskDraft.color) }}
                     >
-                      <span className="font-bold text-white text-base">
+                      <span className="font-bold text-base">
                         {taskDraft.id ? 'Enregistrer' : "Ajouter à l'agenda"}
                       </span>
                     </motion.button>

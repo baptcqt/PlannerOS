@@ -37,7 +37,7 @@ export function BottomSheet({ open, onClose, children, header, size = 'large', z
             drag="y" dragListener={false} dragControls={controls}
             dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.9 }}
             onDragEnd={(_, info) => { if (info.offset.y > 110 || info.velocity.y > 600) onClose(); }}
-            className="fixed bottom-0 left-0 right-0 mx-auto max-w-md flex flex-col overflow-hidden rounded-t-[28px]"
+            className="fixed bottom-0 left-0 right-0 mx-auto max-w-[var(--sheet-w)] flex flex-col overflow-hidden rounded-t-[28px]"
             style={{
               backgroundColor: 'var(--bg-card)', zIndex: z + 1,
               // Clavier ouvert : la feuille se pose juste au-dessus et rétrécit (sans pousser la page vers le haut)

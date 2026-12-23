@@ -1,14 +1,31 @@
 @import "tailwindcss";
 
+/* iPad / tablettes. Téléphone : inchangé (colonne de 28rem).
+   - dès 700 px : colonne de l'app élargie (44rem), feuilles de 40rem ;
+   - « rail » (dès 700 px) : navigation en colonne à gauche au lieu de la barre du bas ;
+   - « wide » (dès 1100 px, iPad en paysage) : colonne de 60rem, écrans en deux volets. */
+@custom-variant rail (@media (min-width: 700px));
+@custom-variant wide (@media (min-width: 1100px));
+:root { --sheet-w: 28rem; }
+@media (min-width: 700px) { :root { --container-md: 44rem; --sheet-w: 40rem; } }
+@media (min-width: 1100px) { :root { --container-md: 60rem; } }
+@media (min-width: 1300px) { :root { --container-md: 72rem; } } /* iPad Pro 13" en paysage */
+
 :root {
   --accent-color: #3B82F6;
+  --on-accent: #FFFFFF;
+  --accent-ink: var(--accent-color);
   --bg-app: #000000;
   --bg-card: #1C1C1E;
   --bg-secondary: #2C2C2E;
   --border-subtle: #38383A;
   --text-primary: #FFFFFF;
-  --text-secondary: #8E8E93;
+  --text-secondary: #98989E;
   --nav-pill-bg: rgba(28, 28, 30, 0.88);
+  /* Couleurs de sens (audit : jetons partagés au lieu de codes en dur) ; « -ink » = lisible en texte */
+  --success: #30D158; --warning: #FF9F0A; --danger: #FF453A;
+  --success-ink: #30D158; --warning-ink: #FF9F0A; --danger-ink: #FF6961;
+  --danger-bg: #D70015;
   --font-app: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", sans-serif;
 }
 
@@ -18,8 +35,9 @@ html[data-theme="light"] {
   --bg-secondary: #E5E5EA;
   --border-subtle: #D1D1D6;
   --text-primary: #000000;
-  --text-secondary: #6E6E73;
+  --text-secondary: #636366;
   --nav-pill-bg: rgba(255, 255, 255, 0.88);
+  --success-ink: #1F7A35; --warning-ink: #8F4000; --danger-ink: #C00012;
 }
 
 html[data-font="opendyslexic"] {
@@ -95,3 +113,48 @@ select {
 
 /* Agenda : l'heure fixe qui est exactement l'heure actuelle passe dans la couleur d'accent */
 [data-tl-now='1'] { color: var(--tl-accent) !important; opacity: 1 !important; font-weight: 700; }
+
+/* ── Cockpit de la file (piste inspirée du Cockpit EDN) ───────────────────────────── */
+.qk-wrap { position: relative; overflow: hidden; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.qk-wrap::before, .qk-wrap::after { content: ""; position: absolute; top: 0; bottom: 0; width: 56px; z-index: 3; pointer-events: none; }
+.qk-wrap::before { left: 0; background: linear-gradient(90deg, var(--bg-card), transparent); }
+.qk-wrap::after { right: 0; background: linear-gradient(-90deg, var(--bg-card), transparent); }
+.qk-track { position: absolute; top: 0; left: 0; height: 100%; transition: transform .75s cubic-bezier(.2, .8, .2, 1); }
+.qk-track.no-anim { transition: none; }
+.qk-fil { position: absolute; height: 3px; border-radius: 3px; background: rgba(127, 127, 127, .22); }
+.qk-fil.done { background: linear-gradient(90deg, color-mix(in srgb, var(--fc) 75%, transparent), color-mix(in srgb, var(--fc2) 75%, transparent)); box-shadow: 0 0 8px color-mix(in srgb, var(--fc2) 40%, transparent); }
+.qk-node { position: absolute; width: 0; height: 0; display: grid; place-items: center; }
+.qk-shape { position: absolute; width: 30px; height: 30px; display: grid; place-items: center; transition: transform .5s cubic-bezier(.34, 1.56, .64, 1), filter .4s; }
+.qk-shape > svg.sh-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.qk-shape .sh { fill: var(--bg-secondary); stroke: color-mix(in srgb, var(--c) 85%, transparent); stroke-width: 2.4; vector-effect: non-scaling-stroke; transition: fill .4s, stroke .4s; }
+.qk-shape > .ic { position: relative; color: var(--c); display: grid; place-items: center; }
+.qk-node.done .qk-shape .sh { fill: var(--c); stroke: var(--c); }
+.qk-node.done .qk-shape > .ic { color: rgba(0, 0, 0, .6); }
+/* Halo lumineux par un fond dégradé (pas de filter drop-shadow : Safari laisse des traces rectangulaires en bougeant) */
+.qk-node.active .qk-shape { transform: scale(2.5); }
+.qk-node.active::before { content: ""; position: absolute; width: 104px; height: 104px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, color-mix(in srgb, var(--c) 32%, transparent) 0%, transparent 68%); }
+.qk-node.active .qk-shape .sh { fill: var(--bg-card); stroke: var(--c); }
+.qk-node.active::after { content: ""; position: absolute; width: 118px; height: 118px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); animation: qk-halo 2.4s ease-out infinite; pointer-events: none; }
+.qk-lbl { position: absolute; top: 26px; width: 92px; text-align: center; font-size: 11px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qk-node.active .qk-lbl { top: 54px; width: 210px; font-size: 15px; font-weight: 700; color: var(--text-primary); white-space: normal; line-height: 1.25; }
+.qk-node.far .qk-lbl { opacity: .45; }
+.qk-tag { position: absolute; top: -66px; font-size: 11px; font-weight: 700; color: var(--c); white-space: nowrap; letter-spacing: .02em; }
+.qk-spark { position: absolute; left: 0; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: radial-gradient(circle, #fff 0 25%, var(--sc) 45%, transparent 70%); box-shadow: 0 0 18px 6px var(--sc); pointer-events: none; z-index: 2; }
+.qk-ripple { position: absolute; width: 0; height: 0; pointer-events: none; z-index: 2; }
+.qk-ripple::before { content: ""; position: absolute; left: -30px; top: -30px; width: 60px; height: 60px; border-radius: 50%; border: 2px solid var(--sc); animation: qk-ripple .9s cubic-bezier(.2, .8, .2, 1) forwards; }
+.qk-particle { position: absolute; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: var(--sc); box-shadow: 0 0 8px var(--sc); pointer-events: none; z-index: 2; }
+@keyframes qk-halo { 0% { transform: scale(.7); opacity: .9; } 100% { transform: scale(1.5); opacity: 0; } }
+@keyframes qk-ripple { 0% { transform: scale(.3); opacity: 1; } 100% { transform: scale(2.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .qk-track, .qk-shape { transition: none; } .qk-node.active::after { animation: none; } }
+
+/* Zone tactile d'au moins 44 × 44 px (audit ui-ux-pro-max) sans changer le dessin du bouton */
+.tap44 { position: relative; }
+.tap44::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+
+/* Focus clavier visible (iPad + clavier ; audit ui-ux-pro-max) — seulement au clavier, jamais au doigt.
+   Les champs texte gardent leur style (sinon un anneau apparaîtrait à chaque appui). */
+:is(button, a, [role="button"], [role="switch"], [role="tab"], [tabindex]):focus-visible {
+  outline: 2px solid var(--accent-ink) !important;
+  outline-offset: 2px !important;
+}

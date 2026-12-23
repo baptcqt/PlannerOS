@@ -17,9 +17,9 @@ import { AccountLogo, SignToggle } from './parts';
 const KINDS: { kind: AccountKind; hint: string; Icon: typeof Landmark; color: string }[] = [
   { kind: 'checking', hint: 'Compte de dépôt, PayPal, Lydia…', Icon: Landmark, color: '#0A84FF' },
   { kind: 'card', hint: 'Débit immédiat ou différé', Icon: CreditCard, color: '#BF5AF2' },
-  { kind: 'savings', hint: 'Livret A, LDDS, LEP, PEL…', Icon: PiggyBank, color: '#30D158' },
+  { kind: 'savings', hint: 'Livret A, LDDS, LEP, PEL…', Icon: PiggyBank, color: 'var(--success-ink)' },
   { kind: 'cash', hint: 'Ce que tu as sur toi', Icon: Banknote, color: '#34C759' },
-  { kind: 'invest', hint: 'PEA, assurance-vie, bourse', Icon: TrendingUp, color: '#FF9F0A' },
+  { kind: 'invest', hint: 'PEA, assurance-vie, bourse', Icon: TrendingUp, color: 'var(--warning-ink)' },
 ];
 
 type Step = 'kind' | 'bank' | 'form';
@@ -92,7 +92,7 @@ export function AccountEditSheet({ open, edit, onClose }: { open: boolean; edit?
     <BottomSheet open={open} onClose={onClose} z={90}
       header={
         <div className="flex items-center gap-2 px-4 pb-2">
-          {step !== 'kind' && !edit && <button type="button" onClick={back} className="-ml-1 p-1" style={{ color: accent }} aria-label="Retour"><ChevronLeft size={24} /></button>}
+          {step !== 'kind' && !edit && <button type="button" onClick={back} className="-ml-1 p-1" style={{ color: 'var(--accent-ink)' }} aria-label="Retour"><ChevronLeft size={24} /></button>}
           <h2 className="text-[20px] font-bold" style={{ color: 'var(--text-primary)' }}>{title}</h2>
           {edit?.hidden && <span className="rounded-full px-2 py-0.5 text-[12px] font-semibold" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}>Masqué</span>}
         </div>
@@ -141,7 +141,7 @@ export function AccountEditSheet({ open, edit, onClose }: { open: boolean; edit?
               <input value={a.name} onChange={e => setA({ ...a, name: e.target.value })} aria-label="Nom" className={field} style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
             </div>
             {edit && a.kind !== 'cash' && (
-              <button type="button" onClick={() => setStep('bank')} className="text-[15px] font-semibold" style={{ color: accent }}>Changer de banque</button>
+              <button type="button" onClick={() => setStep('bank')} className="text-[15px] font-semibold" style={{ color: 'var(--accent-ink)' }}>Changer de banque</button>
             )}
 
             {a.kind === 'card' && (
@@ -161,7 +161,7 @@ export function AccountEditSheet({ open, edit, onClose }: { open: boolean; edit?
                 <span className="flex items-center gap-2">
                   {a.kind !== 'card' && <SignToggle value={balance} onChange={setBalance} size={52} />}
                   <input inputMode="decimal" value={balance} onChange={e => setBalance(e.target.value.replace(a.kind === 'card' ? /[^\d,.\s]/g : /[^\d,.\-−\s]/g, ''))} placeholder="0" aria-label="Solde"
-                    className={`${field} text-[22px] font-bold tabular-nums`} style={{ backgroundColor: 'var(--bg-secondary)', color: balanceValue != null && balanceValue < 0 ? '#FF453A' : 'var(--text-primary)' }} />
+                    className={`${field} text-[22px] font-bold tabular-nums`} style={{ backgroundColor: 'var(--bg-secondary)', color: balanceValue != null && balanceValue < 0 ? 'var(--danger-ink)' : 'var(--text-primary)' }} />
                   <span className="text-[20px] font-bold" style={{ color: 'var(--text-secondary)' }}>€</span>
                 </span>
                 <span className="mt-1.5 flex items-center justify-between px-1 text-[14px]" style={{ color: 'var(--text-secondary)' }}>
@@ -188,7 +188,7 @@ export function AccountEditSheet({ open, edit, onClose }: { open: boolean; edit?
                     <div className="grid grid-cols-7 gap-1.5">
                       {[...Array.from({ length: 31 }, (_, i) => i + 1), 'last' as const].map(d => (
                         <button key={String(d)} type="button" onClick={() => setA({ ...a, debitDay: d })} className={`rounded-lg py-2 text-[14px] font-semibold ${d === 'last' ? 'col-span-4' : ''}`}
-                          style={{ backgroundColor: a.debitDay === d ? accent : 'var(--bg-secondary)', color: a.debitDay === d ? '#fff' : 'var(--text-primary)' }}>{d === 'last' ? 'Dernier jour' : d}</button>
+                          style={{ backgroundColor: a.debitDay === d ? accent : 'var(--bg-secondary)', color: a.debitDay === d ? 'var(--on-accent)' : 'var(--text-primary)' }}>{d === 'last' ? 'Dernier jour' : d}</button>
                       ))}
                     </div>
                   </div>
@@ -210,17 +210,17 @@ export function AccountEditSheet({ open, edit, onClose }: { open: boolean; edit?
             <button type="button" onClick={() => setA({ ...a, isDefault: !a.isDefault })} className="flex w-full items-center justify-between rounded-xl px-4 py-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
               <span className="text-[16px]" style={{ color: 'var(--text-primary)' }}>Compte par défaut pour les dépenses</span>
               <span className="flex h-6 w-6 items-center justify-center rounded-full" style={{ backgroundColor: a.isDefault ? accent : 'var(--bg-card)', border: a.isDefault ? 'none' : '1.5px solid var(--border-subtle)' }}>
-                {a.isDefault && <Check size={15} color="#fff" strokeWidth={3} />}
+                {a.isDefault && <Check size={15} color="var(--on-accent)" strokeWidth={3} />}
               </span>
             </button>
 
-            {invalid && <p className="px-1 text-[14px]" style={{ color: '#FF453A' }}>Montant invalide (ex. 1 234,56)</p>}
-            <button type="button" onClick={save} disabled={invalid} className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-[17px] font-bold text-white disabled:opacity-40" style={{ backgroundColor: accent }}>
+            {invalid && <p className="px-1 text-[14px]" style={{ color: 'var(--danger-ink)' }}>Montant invalide (ex. 1 234,56)</p>}
+            <button type="button" onClick={save} disabled={invalid} className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-[17px] font-bold text-[color:var(--on-accent)] disabled:opacity-40" style={{ backgroundColor: accent }}>
               <Check size={20} strokeWidth={3} /> {edit ? 'Enregistrer' : 'Ajouter le compte'}
             </button>
             {edit?.hidden && (
               <>
-                <button type="button" onClick={restore} className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[16px] font-semibold" style={{ backgroundColor: `${accent}22`, color: accent }}>
+                <button type="button" onClick={restore} className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[16px] font-semibold" style={{ backgroundColor: `${accent}22`, color: 'var(--accent-ink)' }}>
                   <Eye size={17} /> Réafficher le compte
                 </button>
                 <p className="px-1 text-center text-[13px]" style={{ color: 'var(--text-secondary)' }}>
@@ -231,7 +231,7 @@ export function AccountEditSheet({ open, edit, onClose }: { open: boolean; edit?
             {edit && !edit.hidden && (
               <>
                 <button type="button" onClick={remove} disabled={payingCards.length > 0} className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[16px] font-semibold disabled:opacity-40"
-                  style={{ backgroundColor: confirmDel ? '#FF453A' : 'var(--bg-secondary)', color: confirmDel ? '#fff' : '#FF453A' }}>
+                  style={{ backgroundColor: confirmDel ? '#FF453A' : 'var(--bg-secondary)', color: confirmDel ? '#fff' : 'var(--danger-ink)' }}>
                   <Trash2 size={17} /> {confirmDel ? 'Confirmer la suppression' : 'Supprimer le compte'}
                 </button>
                 <p className="px-1 text-center text-[13px]" style={{ color: 'var(--text-secondary)' }}>
@@ -240,7 +240,7 @@ export function AccountEditSheet({ open, edit, onClose }: { open: boolean; edit?
                     : `Le compte est masqué : ses opérations restent dans l'historique et ne changent aucun autre solde. Tu pourras le réafficher.`}
                 </p>
                 {currentBalance !== 0 && !payingCards.length && (
-                  <p className="rounded-xl px-3 py-2.5 text-[14px] font-medium" style={{ backgroundColor: '#FF9F0A1F', color: '#FF9F0A' }}>
+                  <p className="rounded-xl px-3 py-2.5 text-[14px] font-medium" style={{ backgroundColor: '#FF9F0A1F', color: 'var(--warning-ink)' }}>
                     Son solde de {euroShort(currentBalance)} sortira de ton patrimoine. Pour le garder, vire-le d'abord vers un autre compte.
                   </p>
                 )}

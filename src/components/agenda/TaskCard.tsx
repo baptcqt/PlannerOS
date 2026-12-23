@@ -1,7 +1,12 @@
 // Carte de tâche interactive dans la timeline (drag vertical + complétion + détail)
+import { EnergyIcon } from '@/components/common/EnergyIcon';
+import { ENERGY_NAMES } from '@/lib/energy';
+import { onColor } from '@/lib/contrast';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useContext, memo } from 'react';
+import { FreezeLayout } from './freeze';
 import { Check, Lock, Repeat } from 'lucide-react';
+import { SharedByBadge } from '@/components/common/SharedByBadge';
 import { SourceBadge } from '@/components/common/SourceBadge';
 import { setOverride } from '@/lib/prefs';
 import { isTrainEvent, TRAIN_CONFIRM_HOURS } from '@/lib/reminders';
@@ -11,6 +16,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { playCompletionSound } from '@/lib/audio';
 import { formatDuration, subtaskDoneCount } from '@/lib/dateUtils';
+import { SharedCalBadge, TaskNewsDot } from '@/components/common/SharedCalBadge';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { cardHeight as heightFor, tintedBg } from './timeline';
 import { minutesToTime, timeToMinutes } from '@/lib/dateUtils';
@@ -38,7 +44,7 @@ interface TaskCardProps {
 }
 
 
-export function TaskCard({ task, date, density, onDetailOpen, isPast = false, doneEarlyPlannedEnd, collapsedLabel, overlapMinutes, isCurrent = false }: TaskCardProps) {
+function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneEarlyPlannedEnd, collapsedLabel, overlapMinutes, isCurrent = false }: TaskCardProps) {
   const { toggleTaskComplete, settings } = useAppStore(
     useShallow(state => ({
       toggleTaskComplete: state.toggleTaskComplete,
@@ -48,6 +54,7 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
 
   const { vibrateSuccess } = useHaptics();
   const [completing, setCompleting] = useState(false);
+  const freeze = useContext(FreezeLayout);
 
   const isCompleted =
     task.recurrence !== 'none'
@@ -75,7 +82,7 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
   const cardHeight = heightFor(task.isAllDay || task.startTime === null ? 0 : task.durationMinutes, density);
   const startMin = task.startTime ? timeToMinutes(task.startTime) : null;
   // Passée ou faite : en retrait (mais la bulle reste opaque, pour cacher le rail)
-  const fade = isCompleted ? 0.58 : isPast ? 0.5 : 1;
+  const fade = isCompleted ? 0.58 : isPast ? 0.65 : 1;
   // Repères pour le rail de la timeline (heure actuelle)
   const tl = startMin === null || task.isAllDay ? {} : { 'data-tl-start': startMin, 'data-tl-end': startMin + task.durationMinutes };
   const showDuration = density !== 'minimal' && !task.isAllDay;
@@ -98,10 +105,11 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
 
   // Finie en avance : une ligne compacte, le temps gagné apparaît en dessous
   // comme temps libre ; la carte reprend sa taille à l'heure de fin prévue.
-  if (doneEarlyPlannedEnd && isCompleted) {
+  // (Vue minimaliste : ligne normale, même hauteur que les autres)
+  if (doneEarlyPlannedEnd && isCompleted && density !== 'minimal') {
     return (
       <motion.div
-        layout
+        layout={!freeze}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         className="relative z-[1] flex items-center gap-2 px-2 py-1 select-none"
@@ -109,37 +117,38 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
         {...(startMin !== null ? { 'data-tl-start': startMin, 'data-tl-end': startMin, 'data-tl-kind': 'line' } : {})}
       >
         <div className="w-[38px] flex-shrink-0 text-right">
-          <span data-tl-label className="text-[11px] font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+          <span data-tl-label className="text-xs font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>
             {task.startTime}
           </span>
         </div>
-        {density !== 'minimal' && (
-          <div className="flex w-9 flex-shrink-0 justify-center">
-            <div className="flex h-7 w-7 items-center justify-center rounded-full" style={{ backgroundColor: task.color }}>
-              <Check size={15} color="#FFFFFF" strokeWidth={3} />
-            </div>
+        {/* Bulle d'icône comme les autres tâches (la coche reste seulement à droite) */}
+        <div className="flex w-9 flex-shrink-0 justify-center">
+          <div className="flex h-9 w-9 items-center justify-center rounded-full"
+            style={{ background: tintedBg(task.color, '14'), boxShadow: `inset 0 0 0 2px ${task.color}28` }}>
+            <span style={{ opacity: 0.58 }}><DynamicIcon name={task.icon} size={17} color={task.color} /></span>
           </div>
-        )}
+        </div>
         <div
           className="flex flex-1 items-center gap-2 rounded-xl px-3 py-2 min-w-0 cursor-pointer"
           style={{ backgroundColor: `${task.color}18`, border: `1px solid ${task.color}40` }}
         >
           <div className="flex-1 min-w-0">
+            {task.sharedCal && <TaskNewsDot task={task} className="float-right mt-1" />}
             <p className="text-sm font-semibold truncate line-through" style={{ color: 'var(--text-secondary)' }}>
               {task.title}
             </p>
-            <p className="text-[11px] font-medium" style={{ color: '#10B981' }}>
+            <p className="text-xs font-medium" style={{ color: '#10B981' }}>
               {collapsedLabel ?? `Finie en avance · fin prévue ${doneEarlyPlannedEnd}`}
             </p>
           </div>
           <button
             type="button"
             onClick={handleComplete}
-            className="-mr-2 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full"
+            className="tap44 -mr-2 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full"
             aria-label="Marquer comme non terminée"
           >
             <div className="flex h-5 w-5 items-center justify-center rounded-full" style={{ backgroundColor: task.color }}>
-              <Check size={12} color="#FFFFFF" strokeWidth={3} />
+              <Check size={12} color={onColor(task.color)} strokeWidth={3} />
             </div>
           </button>
         </div>
@@ -150,20 +159,19 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
   // Minimaliste : une ligne par tâche (heure · titre · case).
   // Tâche en cours : la ligne grandit, l'heure de début passe à la couleur de l'app (pas de barre d'heure)
   if (density === 'minimal') {
-    const accent = settings.accentColor;
     const endLabel = task.startTime ? minutesToTime(timeToMinutes(task.startTime) + task.durationMinutes) : '';
     return (
       <motion.div
         key="minimal" // élément distinct de la vue complète : sinon son décalage d'entrée (x) restait figé
-        layout
+        layout={!freeze}
         className={`flex items-center gap-3 px-3 select-none ${isCurrent ? 'py-1.5' : 'py-0.5'}`}
-        style={{ opacity: isCompleted ? 0.58 : isPast ? 0.5 : 1 }}
+        style={{ opacity: isCompleted ? 0.58 : isPast ? 0.65 : 1 }}
         onClick={() => onDetailOpen(task)}
         data-current={isCurrent ? '1' : undefined}
       >
         <div className="w-11 flex-shrink-0 text-right">
-          <span className={`tabular-nums ${isCurrent ? 'text-[13px] font-bold' : 'text-[11px] font-medium'}`}
-            style={{ color: isCurrent ? accent : 'var(--text-secondary)' }}>
+          <span className={`tabular-nums ${isCurrent ? 'text-[13px] font-bold' : 'text-xs font-medium'}`}
+            style={{ color: isCurrent ? 'var(--accent-ink)' : 'var(--text-secondary)' }}>
             {task.startTime ?? (task.isAllDay ? 'Jour' : '')}
           </span>
         </div>
@@ -177,6 +185,7 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
           }}
         >
           <DynamicIcon name={task.icon} size={isCurrent ? 19 : 15} color={task.color} />
+          {task.sharedCal && <TaskNewsDot task={task} />}
           <span className="min-w-0 flex-1">
             <span
               className={`block truncate font-semibold ${isCurrent ? 'text-[16px]' : 'text-sm'}`}
@@ -188,20 +197,20 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
               {task.title}
             </span>
             {isCurrent && (
-              <span className="block text-[11px] font-semibold" style={{ color: accent }}>En cours · jusqu'à {endLabel}</span>
+              <span className="block text-xs font-semibold" style={{ color: 'var(--accent-ink)' }}>En cours · jusqu'à {endLabel}</span>
             )}
           </span>
           <button
             type="button"
             onClick={handleComplete}
-            className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full"
+            className="tap44 flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full"
             aria-label={isCompleted ? 'Marquer comme non terminée' : 'Marquer comme terminée'}
           >
             <div
               className={`flex items-center justify-center rounded-full border-2 ${isCurrent ? 'h-6 w-6' : 'h-5 w-5'}`}
               style={{ borderColor: task.color, backgroundColor: isCompleted ? task.color : 'transparent' }}
             >
-              {isCompleted && <Check size={11} color="#FFFFFF" strokeWidth={3} />}
+              {isCompleted && <Check size={11} color={onColor(task.color)} strokeWidth={3} />}
             </div>
           </button>
         </div>
@@ -212,7 +221,7 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
   return (
     <motion.div
       key="full"
-      layout
+      layout={!freeze}
       initial={{ opacity: 0, x: -8 }}
       animate={{ opacity: 1, x: 0 }}
       // Pas de glisser-déposer : sur mobile, faire défiler la liste déplaçait
@@ -224,7 +233,7 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
     >
       {/* Colonne horaire à gauche, alignée sur le centre de la bulle */}
       <div className="flex h-9 w-[38px] flex-shrink-0 items-center justify-end">
-        <span data-tl-label className="text-[11px] font-medium tabular-nums" style={{ color: 'var(--text-secondary)', opacity: fade }}>
+        <span data-tl-label className="text-xs font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>
           {task.startTime ?? (task.isAllDay ? 'Jour' : '')}
         </span>
       </div>
@@ -258,11 +267,14 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
               )}
               {task.fixedTime && <Lock size={11} style={{ color: 'var(--text-secondary)' }} aria-label="Horaire fixe" />}
               {isICS && <SourceBadge task={task} />}
+              {task.sharedCal && <TaskNewsDot task={task} />}
+              {task.sharedCal && <SharedCalBadge task={task} date={date} done={isCompleted} />}
+              {task.sharedBy && <SharedByBadge name={task.sharedBy} />}
               {trainToConfirm && (
-                <span className="rounded-full px-1.5 py-px text-[10px] font-bold" style={{ backgroundColor: '#FF9F0A26', color: '#FF9F0A' }}>TGV Max à confirmer</span>
+                <span className="rounded-full px-1.5 py-px text-[11px] font-bold" style={{ backgroundColor: '#FF9F0A26', color: 'var(--warning-ink)' }}>TGV Max à confirmer</span>
               )}
               {showDuration && (
-                <span className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>
                   {/* Vue complète, tâche passée : « prévu — réel » (temps travaillé en mode Focus) */}
                   {realMinutes > 0 ? (
                     <>{formatDuration(task.durationMinutes)} — <span className="font-semibold" style={{ color: realColor }}>{formatDuration(realMinutes)}</span></>
@@ -270,15 +282,13 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
                 </span>
               )}
               {settings.energyMonitorEnabled && task.energyLevel > 0 && density === 'complete' && (
-                <span className="text-[10px]">
-                  {'🔥'.repeat(task.energyLevel)}
-                </span>
+                <span className="inline-flex" aria-label={`Énergie : ${ENERGY_NAMES[task.energyLevel]}`}><EnergyIcon level={task.energyLevel} size={11} /></span>
               )}
               {settings.energyMonitorEnabled && task.energyLevel === -1 && density === 'complete' && (
-                <span className="text-[10px]">⚡</span>
+                <span className="inline-flex" aria-label="Énergie : recharge"><EnergyIcon level={-1} size={11} /></span>
               )}
               {!!overlapMinutes && (
-                <span className="rounded-full px-1.5 py-px text-[10px] font-semibold" style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-secondary)' }}>
+                <span className="rounded-full px-1.5 py-px text-[11px] font-semibold" style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-secondary)' }}>
                   chevauche {formatDuration(overlapMinutes)}
                 </span>
               )}
@@ -290,7 +300,7 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
             className="text-[15px] font-semibold leading-snug line-clamp-2"
             style={{
               color: isCompleted ? 'var(--text-secondary)' : 'var(--text-primary)',
-              textDecoration: isCompleted ? 'line-through' : 'none',
+              textDecoration: isCompleted || task.sharedDeleted ? 'line-through' : 'none',
             }}
           >
             {task.title}
@@ -315,7 +325,7 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
                   }}
                 />
               </div>
-              <span className="text-[10px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+              <span className="text-[11px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
                 {subtaskDoneCount(task, date)}/{task.subtasks.length}
               </span>
             </div>
@@ -358,3 +368,7 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
     </motion.div>
   );
 }
+
+
+// Mémorisée : ouvrir / fermer le calendrier ou changer d'onglet ne re-rend pas chaque carte
+export const TaskCard = memo(TaskCardView);

@@ -70,7 +70,7 @@ export function PushSettingsCard({ onStatus }: { onStatus: (msg: string) => void
           type="button"
           disabled={busy}
           onClick={() => void handleEnable()}
-          className="flex w-full items-center justify-center gap-2 rounded-xl py-3 font-semibold text-white disabled:opacity-60"
+          className="flex w-full items-center justify-center gap-2 rounded-xl py-3 font-semibold text-[color:var(--on-accent)] disabled:opacity-60"
           style={{ backgroundColor: settings.accentColor }}
         >
           <BellRing size={18} />
@@ -82,7 +82,7 @@ export function PushSettingsCard({ onStatus }: { onStatus: (msg: string) => void
             type="button"
             disabled={busy}
             onClick={() => void handleTest()}
-            className="flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-white disabled:opacity-60"
+            className="flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-[color:var(--on-accent)] disabled:opacity-60"
             style={{ backgroundColor: settings.accentColor }}
           >
             <Send size={16} /> Tester

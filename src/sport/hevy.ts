@@ -45,11 +45,11 @@ export interface GarminSummary {
 
 export type HevyAction = 'status' | 'connect' | 'disconnect' | 'pull' | 'plan' | 'plan-save' | 'garmin-connect' | 'garmin-disconnect';
 
-export async function callHevy(code: string, action: HevyAction, apiKey?: string, plan?: unknown) {
+export async function callHevy(code: string, action: HevyAction, apiKey?: string, plan?: unknown, force?: boolean) {
   const res = await fetch('/api/hevy/sync', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ code, action, apiKey, plan }),
+    body: JSON.stringify({ code, action, apiKey, plan, force }),
   });
   const data = (await res.json().catch(() => ({}))) as {
     error?: string; connected?: boolean; count?: number; userName?: string | null;

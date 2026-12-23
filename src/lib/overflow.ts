@@ -1,11 +1,11 @@
 // Tâche qui déborde : on la rallonge et on repousse les tâches décalables qui suivent,
 // seulement autant que nécessaire (le temps libre absorbe le décalage). Une tâche à horaire
-// fixe (ou un événement importé) ne bouge jamais : on la contourne, et on signale le chevauchement.
+// fixe (événement importé ou calendrier partagé compris) ne bouge jamais : on la contourne, et on signale le chevauchement.
 import { create } from 'zustand';
 import type { TaskItem } from '@/types';
 import { getTasksForDate, timeToMinutes } from './dateUtils';
 
-export const isFixed = (t: TaskItem) => !!t.fixedTime || t.source === 'calendar_ics';
+export const isFixed = (t: TaskItem) => !!t.fixedTime || t.source === 'calendar_ics' || !!t.sharedCal;
 
 const doneOn = (t: TaskItem, date: string) => (t.recurrence !== 'none' ? t.completedDates?.includes(date) ?? false : t.completed);
 

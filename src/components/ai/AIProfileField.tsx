@@ -22,7 +22,7 @@ export function AIProfileField({ autoFocus = false }: { autoFocus?: boolean }) {
         style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
         aria-label="Ce que l'IA doit savoir sur toi"
       />
-      <p className="text-[11px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
+      <p className="text-xs leading-snug" style={{ color: 'var(--text-secondary)' }}>
         Niveau, objectifs, matériel, horaires, contraintes : l'IA s'en sert pour personnaliser tes
         plannings et les étapes de tes tâches. Ce texte est envoyé au fournisseur d'IA avec tes demandes.
       </p>

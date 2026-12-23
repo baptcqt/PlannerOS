@@ -49,7 +49,7 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
       ) : monthOver ? (
         <div className="py-12 text-center">
           <p className="text-[19px] font-bold" style={{ color: 'var(--text-primary)' }}>Budget quotidien indisponible</p>
-          <p className="mt-1 text-[15px]" style={{ color: '#FF453A' }}>Budget mensuel dépassé</p>
+          <p className="mt-1 text-[15px]" style={{ color: 'var(--danger-ink)' }}>Budget mensuel dépassé</p>
         </div>
       ) : (
         <ArcGauge ratio={res.dailyBudget > 0 ? res.spentToday / res.dailyBudget : res.spentToday > 0 ? 2 : 0}
@@ -82,13 +82,18 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
   ];
 
   return (
-    <div className="space-y-4 px-4 pb-32 pt-2">
+    // iPad en paysage : deux volets (jauges et budget à gauche, catégories à droite)
+    <div className="space-y-4 px-4 pb-32 pt-2 rail:pb-8 wide:grid wide:grid-cols-2 wide:items-start wide:gap-4 wide:space-y-0">
+      {/* iPad en paysage : ce volet reste fixe, seules les catégories défilent */}
+      <div className="space-y-4 wide:sticky wide:top-2">
       <div className="rounded-2xl pt-2" style={{ backgroundColor: 'var(--bg-card)' }}>
         <Carousel index={page} onChange={i => { vibrateLight(); setPage(i); }}>{pages}</Carousel>
-        <div className="flex justify-center gap-2 pb-3">
+        <div className="flex justify-center pb-3">
           {pages.map((_, i) => (
-            <button key={i} type="button" aria-label={`Page ${i + 1}`} onClick={() => setPage(i)} className="h-2 rounded-full transition-all"
-              style={{ width: page === i ? 18 : 8, backgroundColor: page === i ? accent : 'var(--text-secondary)', opacity: page === i ? 1 : 0.35 }} />
+            // Zone tactile 44 px autour du point (le point garde sa taille)
+            <button key={i} type="button" aria-label={`Page ${i + 1}`} aria-current={page === i || undefined} onClick={() => setPage(i)} className="-my-[18px] flex h-11 w-7 items-center justify-center">
+              <span className="h-2 rounded-full transition-all" style={{ width: page === i ? 18 : 8, backgroundColor: page === i ? accent : 'var(--text-secondary)', opacity: page === i ? 1 : 0.35 }} />
+            </button>
           ))}
         </div>
       </div>
@@ -109,7 +114,7 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
           </span>
           <span className="flex-shrink-0 text-right">
             <span className="block whitespace-nowrap text-[12px]" style={{ color: 'var(--text-secondary)' }}>Point bas {format(parseISO(mainProj.low.date), 'd MMM', { locale: fr })}</span>
-            <span className="block whitespace-nowrap text-[16px] font-bold tabular-nums" style={{ color: '#FF453A' }}>{euroShort(mainProj.low.amount)}</span>
+            <span className="block whitespace-nowrap text-[16px] font-bold tabular-nums" style={{ color: 'var(--danger-ink)' }}>{euroShort(mainProj.low.amount)}</span>
           </span>
         </button>
       )}
@@ -124,7 +129,7 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
             <span className="block text-[16px] font-medium" style={{ color: 'var(--text-primary)' }}>Avances à récupérer</span>
             {advancesTotal === 0 && <span className="block text-[12px]" style={{ color: 'var(--text-secondary)' }}>Tout est remboursé</span>}
           </span>
-          <span className="text-[16px] font-bold tabular-nums" style={{ color: advancesTotal > 0 ? '#FF9F0A' : 'var(--text-secondary)' }}>{euroShort(advancesTotal)}</span>
+          <span className="text-[16px] font-bold tabular-nums" style={{ color: advancesTotal > 0 ? 'var(--warning-ink)' : 'var(--text-secondary)' }}>{euroShort(advancesTotal)}</span>
         </button>
       )}
 
@@ -145,6 +150,7 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
         </div>
       )}
 
+      </div>
       <CategoryBoard data={data} month={month} accent={accent} />
       {!res && list.length === 0 && (
         <p className="py-6 text-center text-[15px]" style={{ color: 'var(--text-secondary)' }}>Touche + pour noter une dépense.</p>
@@ -189,7 +195,7 @@ function Carousel({ index, onChange, children }: { index: number; onChange: (i: 
 }
 
 /** Mois passé sans budget : le réel du mois, et un lien pour créer un budget */
-function PastMonth({ list, month, onPlan, accent }: { list: Data['list']; month: string; onPlan: () => void; accent: string }) {
+function PastMonth({ list, month, onPlan, accent: _accent }: { list: Data['list']; month: string; onPlan: () => void; accent: string }) {
   const out = list.filter(m => m.type === 'expense').reduce((a, m) => a + m.amount, 0);
   const inn = list.filter(m => m.type === 'income').reduce((a, m) => a + m.amount, 0);
   return (
@@ -197,7 +203,7 @@ function PastMonth({ list, month, onPlan, accent }: { list: Data['list']; month:
       <span className="text-[14px] first-letter:uppercase" style={{ color: 'var(--text-secondary)' }}>Sorties de {format(parseISO(`${month}-01`), 'MMMM', { locale: fr })}</span>
       <span className="text-[32px] font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>{euroShort(out)}</span>
       <span className="text-[14px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>Recettes {euroShort(inn)} · solde du mois {euroShort(inn - out)}</span>
-      <button type="button" onClick={onPlan} className="mt-2 text-[14px] font-semibold" style={{ color: accent }}>Créer un budget pour ce mois</button>
+      <button type="button" onClick={onPlan} className="mt-2 text-[14px] font-semibold" style={{ color: 'var(--accent-ink)' }}>Créer un budget pour ce mois</button>
     </div>
   );
 }
@@ -277,19 +283,19 @@ function CategoryBoard({ data, month, accent }: { data: Data; month: string; acc
 
   if (!tiles.some(t => t.active) && !editing) return null;
   return (
-    <div className="rounded-2xl p-2" style={{ backgroundColor: 'var(--bg-card)' }}>
+    <div className="@container rounded-2xl p-2" style={{ backgroundColor: 'var(--bg-card)' }}>
       <div className="flex items-center justify-between px-1.5 pb-1.5 pt-0.5">
         <span className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>{editing ? 'Réorganiser' : 'Catégories'}</span>
         {editing ? (
-          <button type="button" onClick={done} className="rounded-full px-3 py-1 text-[14px] font-bold text-white" style={{ backgroundColor: accent }}>OK</button>
+          <button type="button" onClick={done} className="rounded-full px-3 py-1 text-[14px] font-bold text-[color:var(--on-accent)]" style={{ backgroundColor: accent }}>OK</button>
         ) : (
-          <span className="flex items-center gap-2 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+          <span className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
             <span className="inline-block h-1.5 w-4 rounded-full" style={{ backgroundColor: 'var(--text-secondary)' }} />variable
             <span className="inline-block h-1.5 w-4 rounded-full" style={{ backgroundImage: 'repeating-linear-gradient(90deg, var(--text-secondary) 0 3px, transparent 3px 6px)' }} />fixes
           </span>
         )}
       </div>
-      <div className="grid grid-cols-3 gap-1.5">
+      <div className="grid grid-cols-3 gap-1.5 @[34rem]:grid-cols-4 @[44rem]:grid-cols-5">
         {visible.map((t, i) => (
           <Tile key={t.c.id} t={t} editing={!!editing} first={i === 0} last={i === visible.length - 1}
             onMove={d => move(t.c.id, d)}
@@ -304,7 +310,7 @@ function CategoryBoard({ data, month, accent }: { data: Data; month: string; acc
         ))}
       </div>
       {!editing && quiet > 0 && (
-        <button type="button" onClick={() => setShowAll(v => !v)} className="flex w-full items-center justify-center gap-1 pt-2 pb-1 text-[14px] font-semibold" style={{ color: accent }}>
+        <button type="button" onClick={() => setShowAll(v => !v)} className="flex w-full items-center justify-center gap-1 pt-2 pb-1 text-[14px] font-semibold" style={{ color: 'var(--accent-ink)' }}>
           {showAll ? 'Masquer les catégories sans dépense' : `+ ${quiet} catégorie${quiet > 1 ? 's' : ''} sans dépense`}
           <ChevronDown size={15} style={{ transform: showAll ? 'rotate(180deg)' : 'none' }} />
         </button>
@@ -317,7 +323,7 @@ function CategoryBoard({ data, month, accent }: { data: Data; month: string; acc
 interface TileData { c: Category; spent: number; variable: number; fixed: number; offBudget: number; budget: number; strict: boolean; advance: number; fixedPlanned: number; target: number; active: boolean;
   /** Tuile spéciale (Avances) : ses deux lignes de texte */ special?: [string, string] }
 
-const ADV_CAT: Category = { id: '__advances', kind: 'expense', name: 'Avances', icon: 'HandCoins', color: '#FF9F0A', subcategories: [] };
+const ADV_CAT: Category = { id: '__advances', kind: 'expense', name: 'Avances', icon: 'HandCoins', color: 'var(--warning-ink)', subcategories: [] };
 
 function Tile({ t, editing, first, last, onMove, onClick, ...handlers }: {
   t: TileData; editing: boolean; first: boolean; last: boolean; onMove: (d: -1 | 1) => void; onClick: () => void;
@@ -339,12 +345,12 @@ function Tile({ t, editing, first, last, onMove, onClick, ...handlers }: {
         <span className="truncate">{t.c.name}</span>{t.strict && <Lock size={10} className="flex-shrink-0" style={{ color: 'var(--text-secondary)' }} />}
       </p>
       <p className="truncate text-[15px] font-bold tabular-nums leading-tight" style={{ color: 'var(--text-primary)' }}>{euroShort(t.spent)}</p>
-      <p className="truncate text-[11px] tabular-nums leading-tight" style={{ color: 'var(--text-secondary)' }}>{t.special ? t.special[0] : t.target > 0 ? `sur ${euroShort(t.target)}` : '\u00a0'}</p>
+      <p className="truncate text-xs tabular-nums leading-tight" style={{ color: 'var(--text-secondary)' }}>{t.special ? t.special[0] : t.target > 0 ? `sur ${euroShort(t.target)}` : '\u00a0'}</p>
       {/* État du variable (seule couleur d'alerte de la tuile), puis avances / hors budget en gris */}
-      <p className="truncate text-[11px] font-semibold tabular-nums leading-tight" style={{ color: pctColor }}>
+      <p className="truncate text-xs font-semibold tabular-nums leading-tight" style={{ color: pctColor }}>
         {t.special ? t.special[1] : t.budget > 0 ? (ratio > 1 ? `Dépassé · ${Math.round(ratio * 100)} %` : `${Math.round(ratio * 100)} % du variable`) : t.fixedPlanned > 0 ? 'fixes seulement' : t.spent > 0 ? 'sans budget' : '\u00a0'}
       </p>
-      <p className="truncate text-[10px] tabular-nums leading-tight" style={{ color: 'var(--text-secondary)' }}>{extra || '\u00a0'}</p>
+      <p className="truncate text-[11px] tabular-nums leading-tight" style={{ color: 'var(--text-secondary)' }}>{extra || '\u00a0'}</p>
       {editing && (
         <div className="mt-1 flex justify-center gap-2">
           <button type="button" aria-label="Avancer" disabled={first} onClick={e => { e.stopPropagation(); onMove(-1); }} className="flex h-7 w-9 items-center justify-center rounded-lg disabled:opacity-30" style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-primary)' }}><ChevronLeft size={16} /></button>

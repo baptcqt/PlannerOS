@@ -10,7 +10,7 @@ export function SourceBadge({ task, withLabel = false, size = 11 }: { task: Task
   return (
     <span className="inline-flex items-center gap-1" style={{ color: 'var(--text-secondary)' }} title={`Importé de ${LABEL[provider]}, lecture seule`}>
       <Icon size={size} strokeWidth={2.2} />
-      {withLabel && <span className="text-[11px]">{LABEL[provider]}</span>}
+      {withLabel && <span className="text-xs">{LABEL[provider]}</span>}
       {withLabel && <Lock size={size - 2} strokeWidth={2.2} />}
     </span>
   );

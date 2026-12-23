@@ -2,7 +2,7 @@
 // Disparaît seul au bout de 5 s, ou avec la croix.
 import { useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X } from 'lucide-react';
+import { X, PartyPopper } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 import { formatDuration } from '@/lib/dateUtils';
 import { planAdvance, useOverflow } from '@/lib/overflow';
@@ -42,7 +42,7 @@ export function CelebrationToast() {
             className="pointer-events-auto mx-auto w-full max-w-md flex items-start gap-3 rounded-2xl px-4 py-3 shadow-2xl"
             style={{ backgroundColor: '#10B981' }}
           >
-            <span className="text-2xl leading-none mt-0.5">🎉</span>
+            <PartyPopper size={24} className="mt-0.5 flex-shrink-0" color="#FFFFFF" aria-hidden />
             <div className="flex-1 min-w-0">
               <p className="text-sm font-bold text-white">
                 Finie avec {formatDuration(celebration.aheadMinutes)} d'avance !

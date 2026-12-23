@@ -1,5 +1,6 @@
 // « Ça déborde » : on choisit de combien la tâche se rallonge, on voit ce qui se décale
 // (aperçu avant d'appliquer), puis Annuler ou Appliquer.
+import { onColor } from '@/lib/contrast';
 import { useEffect, useState } from 'react';
 import { ArrowRight, Lock, TriangleAlert } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
@@ -69,7 +70,7 @@ export function OverflowSheet() {
             {EXTRAS.map(m => (
               <button key={m} type="button" onClick={() => setExtra(m)} aria-pressed={extra === m}
                 className="rounded-xl py-3 text-sm font-bold"
-                style={{ backgroundColor: extra === m ? live.color : 'var(--bg-secondary)', color: extra === m ? '#FFFFFF' : 'var(--text-primary)' }}>
+                style={{ backgroundColor: extra === m ? live.color : 'var(--bg-secondary)', color: extra === m ? onColor(live.color) : 'var(--text-primary)' }}>
                 +{m} min
               </button>
             ))}
@@ -103,8 +104,8 @@ export function OverflowSheet() {
           <div className="flex gap-2">
             <button type="button" onClick={close} className="flex-1 rounded-2xl py-3.5 text-[15px] font-semibold"
               style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>Annuler</button>
-            <button type="button" onClick={() => void apply()} disabled={busy} className="flex-1 rounded-2xl py-3.5 text-[15px] font-bold text-white disabled:opacity-50"
-              style={{ backgroundColor: live.color }}>Appliquer</button>
+            <button type="button" onClick={() => void apply()} disabled={busy} className="flex-1 rounded-2xl py-3.5 text-[15px] font-bold disabled:opacity-50"
+              style={{ backgroundColor: live.color, color: onColor(live.color) }}>Appliquer</button>
           </div>
         </div>
       )}

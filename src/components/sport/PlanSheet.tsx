@@ -48,7 +48,7 @@ export function PlanSheet({ open, onClose }: { open: boolean; onClose: () => voi
             return (
               <button key={d} type="button" onClick={() => toggleDay(d)} aria-pressed={on} aria-label={NAMES[d]}
                 className="flex h-11 w-11 items-center justify-center rounded-full text-[15px] font-bold transition-colors"
-                style={{ backgroundColor: on ? accent : 'var(--bg-secondary)', color: on ? '#FFFFFF' : 'var(--text-primary)' }}>
+                style={{ backgroundColor: on ? accent : 'var(--bg-secondary)', color: on ? 'var(--on-accent)' : 'var(--text-primary)' }}>
                 {LETTERS[d]}
               </button>
             );
@@ -75,7 +75,7 @@ export function PlanSheet({ open, onClose }: { open: boolean; onClose: () => voi
                           className="flex flex-col items-center gap-1 rounded-xl py-2"
                           style={{ backgroundColor: plan.days[d] === t.id ? `${accent}33` : 'var(--bg-card)' }}>
                           <t.Icon size={20} color={plan.days[d] === t.id ? accent : 'var(--text-primary)'} />
-                          <span className="text-[10px]" style={{ color: 'var(--text-secondary)' }}>{t.label}</span>
+                          <span className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>{t.label}</span>
                         </button>
                       ))}
                     </div>

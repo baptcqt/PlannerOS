@@ -1,4 +1,5 @@
 // Ajouter ou modifier une dépense, une recette ou un virement entre mes comptes.
+import { onColor } from '@/lib/contrast';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Trash2 } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
@@ -147,19 +148,19 @@ export function MovementSheet() {
         <div key={t} className="space-y-5 px-5 pb-10 pt-2">
           {/* Montant */}
           <div className="flex items-baseline justify-center gap-1">
-            <span className="text-[34px] font-bold" style={{ color: t === 'income' ? '#30D158' : 'var(--text-primary)' }}>
+            <span className="text-[34px] font-bold" style={{ color: t === 'income' ? 'var(--success-ink)' : 'var(--text-primary)' }}>
               {t === 'income' ? '+' : t === 'expense' ? '−' : ''}
             </span>
             <input ref={t === type ? amountRef : undefined} value={amount} onChange={e => setAmount(e.target.value.replace(/[^\d,.\s]/g, ''))}
               inputMode="decimal" placeholder="0,00" aria-label="Montant"
               className="bg-transparent text-center text-[44px] font-bold tabular-nums outline-none"
-              style={{ fontSize: 44, width: `${Math.max(4, amount.length) * 0.62 + 0.3}em`, maxWidth: '70vw', color: t === 'income' ? '#30D158' : 'var(--text-primary)' }} />
+              style={{ fontSize: 44, width: `${Math.max(4, amount.length) * 0.62 + 0.3}em`, maxWidth: '70vw', color: t === 'income' ? 'var(--success-ink)' : 'var(--text-primary)' }} />
             <span className="text-[28px] font-bold" style={{ color: 'var(--text-secondary)' }}>€</span>
           </div>
-          {badAmount && <p className="-mt-3 text-center text-[13px]" style={{ color: '#FF453A' }}>Montant invalide (ex. 1 234,56)</p>}
+          {badAmount && <p className="-mt-3 text-center text-[13px]" style={{ color: 'var(--danger-ink)' }}>Montant invalide (ex. 1 234,56)</p>}
           {!badAmount && value != null && amount.includes('.') && (
             /* Un point peut vouloir dire décimale ou milliers : on montre ce qui sera enregistré */
-            <p className="-mt-3 text-center text-[14px] font-semibold tabular-nums" style={{ color: '#FF9F0A' }}>= {euro(value)}{/^\d{1,3}\.\d{3}$/.test(amount.trim()) ? ' · pour des milliers, écris ' + amount.trim().replace('.', ' ') : ''}</p>
+            <p className="-mt-3 text-center text-[14px] font-semibold tabular-nums" style={{ color: 'var(--warning-ink)' }}>= {euro(value)}{/^\d{1,3}\.\d{3}$/.test(amount.trim()) ? ' · pour des milliers, écris ' + amount.trim().replace('.', ' ') : ''}</p>
           )}
 
           <input value={title} onChange={e => setTitle(e.target.value)}
@@ -169,9 +170,9 @@ export function MovementSheet() {
 
           {/* Catégorie */}
           {t !== 'transfer' ? (
-            <div>
+            <div className="@container">
               <p className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--text-secondary)' }}>Catégorie</p>
-              <div className="grid grid-cols-4 gap-x-2 gap-y-3">
+              <div className="grid grid-cols-4 gap-x-2 gap-y-3 @[34rem]:grid-cols-6">
                 {categories.filter(c => c.kind === (t === 'income' ? 'income' : 'expense')).map(c => {
                   const Icon = iconFor(c.icon);
                   const active = c.id === categoryId;
@@ -182,7 +183,7 @@ export function MovementSheet() {
                         style={{ backgroundColor: active ? c.color : `${c.color}26`, transform: active ? 'scale(1.08)' : 'none' }}>
                         <Icon size={22} color={active ? '#FFFFFF' : c.color} strokeWidth={2.2} />
                       </span>
-                      <span className="line-clamp-2 text-center text-[11px] leading-tight"
+                      <span className="line-clamp-2 text-center text-xs leading-tight"
                         style={{ color: active ? 'var(--text-primary)' : 'var(--text-secondary)', fontWeight: active ? 600 : 400 }}>{c.name}</span>
                     </button>
                   );
@@ -193,7 +194,7 @@ export function MovementSheet() {
                   {category.subcategories.map(s => (
                     <button key={s} type="button" onClick={() => { vibrateLight(); setSub(v => (v === s ? null : s)); }}
                       className="rounded-full px-3 py-1.5 text-[13px] font-medium"
-                      style={sub === s ? { backgroundColor: category.color, color: '#FFFFFF' } : { backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
+                      style={sub === s ? { backgroundColor: category.color, color: onColor(category.color) } : { backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
                       {s}
                     </button>
                   ))}
@@ -230,7 +231,7 @@ export function MovementSheet() {
           <div className="space-y-2 rounded-2xl p-1" style={{ backgroundColor: 'var(--bg-secondary)' }}>
             <label className="flex items-center justify-between px-3 py-2.5">
               <span className="text-[15px]" style={{ color: 'var(--text-primary)' }}>Date</span>
-              <span className="relative text-[15px] font-semibold first-letter:uppercase" style={{ color: accent }}>
+              <span className="relative text-[15px] font-semibold first-letter:uppercase" style={{ color: 'var(--accent-ink)' }}>
                 {date === toLocalDateStr() ? "Aujourd'hui" : format(parseISO(date), 'EEE d MMM yyyy', { locale: fr })}
                 <input type="date" value={date} onChange={e => e.target.value && setDate(e.target.value)}
                   className="absolute inset-0 w-full min-w-0 opacity-0" aria-label="Date" />
@@ -244,7 +245,7 @@ export function MovementSheet() {
                   <>
                     <p className="pb-2 pt-3 text-[13px]" style={{ color: 'var(--text-secondary)' }}>Vers</p>
                     <AccountPicker accounts={accounts.filter(a => a.id !== accountId)} value={toAccountId} onChange={setToAccountId} accent={accent} />
-                    {!toAccountId && <p className="pt-2 text-[13px]" style={{ color: '#FF9F0A' }}>Choisis le compte d'arrivée.</p>}
+                    {!toAccountId && <p className="pt-2 text-[13px]" style={{ color: 'var(--warning-ink)' }}>Choisis le compte d'arrivée.</p>}
                   </>
                 )}
               </div>
@@ -265,14 +266,14 @@ export function MovementSheet() {
           )}
 
           <button type="button" disabled={!canSave || t !== type} onClick={submit}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-[16px] font-bold text-white disabled:opacity-40"
+            className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-[16px] font-bold text-[color:var(--on-accent)] disabled:opacity-40"
             style={{ backgroundColor: accent }}>
             <Check size={20} strokeWidth={3} /> {editing ? 'Enregistrer' : 'Ajouter'}
           </button>
           {editing && (
             <button type="button" onClick={() => { if (!confirmDel) { setConfirmDel(true); return; } deleteMovement(editing.id); const gone = editing; useUndo.getState().show(`Supprimé · ${gone.title || 'opération'} · ${euro(gone.amount)}`, () => saveMovement(gone)); close(); }}
               className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[15px] font-semibold"
-              style={{ backgroundColor: confirmDel ? '#FF453A' : 'var(--bg-secondary)', color: confirmDel ? '#fff' : '#FF453A' }}>
+              style={{ backgroundColor: confirmDel ? '#FF453A' : 'var(--bg-secondary)', color: confirmDel ? '#fff' : 'var(--danger-ink)' }}>
               <Trash2 size={18} /> {confirmDel ? 'Confirmer la suppression' : 'Supprimer'}
             </button>
           )}

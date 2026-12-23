@@ -1,4 +1,5 @@
 // Bandeau 7 jours avec swipe horizontal et indicateurs colorés des tâches
+import { dotColors } from '@/lib/anchors';
 import { motion } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Puzzle } from 'lucide-react';
 import { useState, useEffect } from 'react';
@@ -9,6 +10,8 @@ import { passesFilter } from '@/lib/categories';
 import { format, isToday, parseISO, differenceInCalendarWeeks } from 'date-fns';
 import { fr, enUS } from 'date-fns/locale';
 import type { DayState } from '@/sport/plan';
+import { useUnreadDates } from '@/hooks/useUnreadDates';
+import { NewsDot } from '@/components/common/SharedCalBadge';
 
 /** Variante de l'onglet Sport : même bandeau, mais les ronds montrent les séances */
 export interface SportStripProps {
@@ -38,6 +41,8 @@ export function WeekStrip({ sport }: { sport?: SportStripProps } = {}) {
     }))
   );
 
+  // Pastilles rouges : jours où un calendrier partagé a changé (et flèches, si c'est dans une autre semaine)
+  const unreadAll = useUnreadDates();
   const [internalOffset, setInternalOffset] = useState(0);
   const weekOffset = sport ? sport.weekOffset : internalOffset;
   const setWeekOffset = (fn: (w: number) => number) =>
@@ -57,6 +62,9 @@ export function WeekStrip({ sport }: { sport?: SportStripProps } = {}) {
   referenceDate.setDate(referenceDate.getDate() + weekOffset * 7);
 
   const weekDays = getWeekDays(referenceDate, settings.firstDayOfWeek === 'monday');
+  const unread = sport ? new Set<string>() : unreadAll;
+  const [first, last] = [toLocalDateStr(weekDays[0]), toLocalDateStr(weekDays[6])];
+  const newsBefore = [...unread].some(d => d < first), newsAfter = [...unread].some(d => d > last);
   const locale = settings.language === 'en' ? enUS : fr;
 
   const handleDayPress = (date: Date) => {
@@ -80,9 +88,10 @@ export function WeekStrip({ sport }: { sport?: SportStripProps } = {}) {
         type="button"
         whileTap={{ scale: 0.85 }}
         onClick={() => setWeekOffset(w => w - 1)}
-        className="flex h-9 w-7 items-center justify-center rounded-full flex-shrink-0"
-        aria-label="Semaine précédente"
+        className="tap44 relative flex h-9 w-7 items-center justify-center rounded-full flex-shrink-0"
+        aria-label={newsBefore ? 'Semaine précédente, nouveautés' : 'Semaine précédente'}
       >
+        {newsBefore && <NewsDot size={8} className="absolute right-0 top-1" />}
         <ChevronLeft size={16} style={{ color: 'var(--text-secondary)' }} />
       </motion.button>
 
@@ -93,7 +102,7 @@ export function WeekStrip({ sport }: { sport?: SportStripProps } = {}) {
           const isSelected = !sport && dateStr === selectedDate;
           const isTodayDay = isToday(day);
           const dayTasks = sport ? [] : getTasksForDate(tasks, dateStr).filter(t => passesFilter(t, settings.agendaFilter));
-          const taskColors = [...new Set(dayTasks.slice(0, 3).map(t => t.color))];
+          const taskColors = dotColors(dayTasks, settings.dotsRoutines);
           const state = sport?.states[dateStr] ?? 'none';
           const accent = settings.accentColor;
           const circle = !sport
@@ -113,11 +122,11 @@ export function WeekStrip({ sport }: { sport?: SportStripProps } = {}) {
               type="button"
               whileTap={{ scale: 0.9 }}
               onClick={() => handleDayPress(day)}
-              className="flex flex-col items-center gap-1 py-1 min-w-[40px] min-h-[44px]"
+              className="tap44 flex flex-col items-center gap-1 py-1 min-w-[40px] min-h-[44px]"
             >
               {/* Jour abrégé (lun., mar., etc.) */}
               <span
-                className="text-[11px] font-medium"
+                className="text-xs font-medium"
                 style={{
                   color: isSelected || (sport && isTodayDay) ? 'var(--text-primary)' : 'var(--text-secondary)',
                 }}
@@ -127,16 +136,17 @@ export function WeekStrip({ sport }: { sport?: SportStripProps } = {}) {
 
               {/* Numéro du jour dans cercle si sélectionné */}
               <div
-                className="flex h-8 w-8 items-center justify-center rounded-full transition-colors"
+                className="relative flex h-8 w-8 items-center justify-center rounded-full transition-colors"
                 style={circle}
               >
+                {unread.has(dateStr) && <NewsDot size={10} ring="var(--bg-app)" className="absolute -right-0.5 -top-0.5" />}
                 <span
                   className="text-[15px] font-bold leading-none"
                   style={{
                     color: filled
-                      ? (sport?.extra[dateStr] && state === 'done' ? '#1C1C1E' : '#FFFFFF')
+                      ? (sport?.extra[dateStr] && state === 'done' ? '#1C1C1E' : 'var(--on-accent)')
                       : isTodayDay
-                      ? settings.accentColor
+                      ? 'var(--accent-ink)'
                       : 'var(--text-primary)',
                   }}
                 >
@@ -170,9 +180,10 @@ export function WeekStrip({ sport }: { sport?: SportStripProps } = {}) {
         type="button"
         whileTap={{ scale: 0.85 }}
         onClick={() => setWeekOffset(w => w + 1)}
-        className="flex h-9 w-7 items-center justify-center rounded-full flex-shrink-0"
-        aria-label="Semaine suivante"
+        className="tap44 relative flex h-9 w-7 items-center justify-center rounded-full flex-shrink-0"
+        aria-label={newsAfter ? 'Semaine suivante, nouveautés' : 'Semaine suivante'}
       >
+        {newsAfter && <NewsDot size={8} className="absolute right-0 top-1" />}
         <ChevronRight size={16} style={{ color: 'var(--text-secondary)' }} />
       </motion.button>
     </motion.div>

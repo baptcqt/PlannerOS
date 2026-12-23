@@ -52,9 +52,9 @@ function Header({ t, ctx }: { t: GlanceTile; ctx: GlanceCtx }) {
 function Stat({ label, value, sub, color }: { label: string; value: string; sub?: string; color?: string }) {
   return (
     <div className="min-w-0 rounded-2xl px-3 py-2.5" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-      <p className="truncate text-[11px] font-semibold" style={{ color: 'var(--text-secondary)' }}>{label}</p>
+      <p className="truncate text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>{label}</p>
       <p className="mt-0.5 truncate text-[17px] font-bold tabular-nums" style={{ color: color ?? 'var(--text-primary)' }}>{value}</p>
-      {sub && <p className="truncate text-[10px] first-letter:uppercase" style={{ color: 'var(--text-secondary)' }}>{sub}</p>}
+      {sub && <p className="truncate text-[11px] first-letter:uppercase" style={{ color: 'var(--text-secondary)' }}>{sub}</p>}
     </div>
   );
 }
@@ -186,7 +186,7 @@ function Hypnogram({ stages }: { stages: [number, number, number][] }) {
   return (
     <div>
       <div className="flex gap-2">
-        <div className="flex w-[54px] flex-shrink-0 flex-col justify-between py-[3px] text-[10px]" style={{ height: H, color: 'var(--text-secondary)' }}>
+        <div className="flex w-[54px] flex-shrink-0 flex-col justify-between py-[3px] text-[11px]" style={{ height: H, color: 'var(--text-secondary)' }}>
           {[...PHASES].reverse().map(p => <span key={p.id} className="leading-none" style={{ color: p.color }}>{p.label}</span>)}
         </div>
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="flex-1" style={{ height: H }}>
@@ -204,7 +204,7 @@ function Hypnogram({ stages }: { stages: [number, number, number][] }) {
           })}
         </svg>
       </div>
-      <div className="relative ml-[62px] mt-1 h-3 text-[10px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+      <div className="relative ml-[62px] mt-1 h-3 text-[11px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
         <span className="absolute left-0">{hhmm(start)}</span>
         {hours.filter((_, i) => i % showEvery === showEvery - 1).map(t => {
           const pct = ((t - start) / (end - start)) * 100;
@@ -253,11 +253,11 @@ function NightCard({ date, h }: { date: string; h: HealthDay | undefined }) {
                   const v = p.get(h) ?? 0;
                   return (
                     <div key={p.id} className="min-w-0">
-                      <p className="flex items-center gap-1 text-[11px] font-semibold" style={{ color: p.color }}>
+                      <p className="flex items-center gap-1 text-xs font-semibold" style={{ color: p.color }}>
                         <span className="h-2 w-2 flex-shrink-0 rounded-full" style={{ backgroundColor: p.color }} />{p.label}
                       </p>
                       <p className="mt-0.5 text-[15px] font-bold leading-tight tabular-nums" style={{ color: 'var(--text-primary)' }}>{v ? hmShort(v) : '—'}</p>
-                      <p className="text-[11px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>{v ? `${Math.round((v / total) * 100)} %` : ''}</p>
+                      <p className="text-xs tabular-nums" style={{ color: 'var(--text-secondary)' }}>{v ? `${Math.round((v / total) * 100)} %` : ''}</p>
                     </div>
                   );
                 })}
@@ -275,7 +275,7 @@ function NightCard({ date, h }: { date: string; h: HealthDay | undefined }) {
               ['Réveils', h.awakeCount !== undefined ? String(h.awakeCount) : undefined],
             ].filter(([, v]) => v).map(([l, v]) => (
               <div key={l as string} className="rounded-xl px-2.5 py-2" style={{ backgroundColor: 'var(--bg-card)' }}>
-                <p className="truncate text-[10px] font-semibold" style={{ color: 'var(--text-secondary)' }}>{l}</p>
+                <p className="truncate text-[11px] font-semibold" style={{ color: 'var(--text-secondary)' }}>{l}</p>
                 <p className="truncate text-[14px] font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>{v}</p>
               </div>
             ))}
@@ -406,7 +406,7 @@ function SleepDetail({ ctx, metric: initial }: { ctx: GlanceCtx; metric: SleepMe
           {span === 'day' && metric === 'duration' && data.some(d => d.stack) && (
             <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1">
               {PHASES.filter(p => p.id !== 'awake').map(p => (
-                <span key={p.id} className="flex items-center gap-1 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                <span key={p.id} className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
                   <span className="h-2 w-2 rounded-full" style={{ backgroundColor: p.color }} />{p.label}
                 </span>
               ))}

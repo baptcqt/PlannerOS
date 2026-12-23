@@ -59,7 +59,7 @@ export function ImportedEventPanel({ task, date, onClose }: { task: TaskItem; da
 
       {isTrain && (
         <div className="rounded-2xl p-3.5" style={{ backgroundColor: task.trainConfirmed ? '#30D1581A' : '#FF9F0A1A' }}>
-          <p className="flex items-center gap-2 text-[14px] font-semibold" style={{ color: task.trainConfirmed ? '#30D158' : '#FF9F0A' }}>
+          <p className="flex items-center gap-2 text-[14px] font-semibold" style={{ color: task.trainConfirmed ? 'var(--success-ink)' : 'var(--warning-ink)' }}>
             <TrainFront size={16} />
             {task.trainConfirmed ? 'TGV Max confirmé' : open ? 'Confirme ton TGV Max' : 'Rappel TGV Max prévu'}
           </p>
@@ -81,7 +81,7 @@ export function ImportedEventPanel({ task, date, onClose }: { task: TaskItem; da
         </div>
       )}
 
-      <button type="button" onClick={toggleDone} className={`${btn} w-full text-white`} style={{ backgroundColor: done ? 'var(--bg-secondary)' : accent, color: done ? 'var(--text-primary)' : '#FFFFFF' }}>
+      <button type="button" onClick={toggleDone} className={`${btn} w-full`} style={{ backgroundColor: done ? 'var(--bg-secondary)' : accent, color: done ? 'var(--text-primary)' : 'var(--on-accent)' }}>
         <Check size={17} strokeWidth={3} /> {done ? 'Pas encore fait' : 'C’est fait'}
       </button>
       <div className="grid grid-cols-2 gap-2">
@@ -93,7 +93,7 @@ export function ImportedEventPanel({ task, date, onClose }: { task: TaskItem; da
         </button>
       </div>
       {picking && <IconPicker selectedIcon={task.icon} accentColor={accent} onSelect={setIcon} />}
-      <p className="text-center text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+      <p className="text-center text-xs" style={{ color: 'var(--text-secondary)' }}>
         Un événement masqué se retrouve dans Paramètres › Calendriers.
       </p>
     </div>

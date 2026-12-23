@@ -1,4 +1,5 @@
 // Question posée quand une séance est faite un jour non prévu
+import { onColor } from '@/lib/contrast';
 import { format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useAppStore } from '@/store/useAppStore';
@@ -39,8 +40,8 @@ export function MatchDialog({ question, onAnswer }: { question: MatchQuestion | 
           <div className="mt-5 grid grid-cols-2 gap-2">
             <button type="button" onClick={() => onAnswer(false)} className="rounded-2xl py-3.5 text-[15px] font-semibold"
               style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>Non</button>
-            <button type="button" onClick={() => onAnswer(true)} className="rounded-2xl py-3.5 text-[15px] font-semibold text-white"
-              style={{ backgroundColor: question.bonus ? '#FF9F0A' : accent }}>{question.bonus ? 'Oui, pièce joker' : 'Oui'}</button>
+            <button type="button" onClick={() => onAnswer(true)} className="rounded-2xl py-3.5 text-[15px] font-semibold"
+              style={{ backgroundColor: question.bonus ? '#FF9F0A' : accent, color: onColor(question.bonus ? 'var(--warning-ink)' : accent) }}>{question.bonus ? 'Oui, pièce joker' : 'Oui'}</button>
           </div>
         </div>
       )}

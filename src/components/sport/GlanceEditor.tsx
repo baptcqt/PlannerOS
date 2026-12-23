@@ -125,7 +125,7 @@ export function GlanceEditor({ open, onClose, ctx }: { open: boolean; onClose: (
         >
           <div className="flex flex-shrink-0 items-center justify-between px-4 pt-safe pt-4 pb-2">
             <h1 className="text-[24px] font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>Coup d'œil</h1>
-            <button type="button" onClick={onClose} className="rounded-full px-4 py-1.5 text-sm font-semibold text-white"
+            <button type="button" onClick={onClose} className="rounded-full px-4 py-1.5 text-sm font-semibold text-[color:var(--on-accent)]"
               style={{ backgroundColor: accent }}>OK</button>
           </div>
           <p className="px-4 pb-3 text-sm" style={{ color: 'var(--text-secondary)' }}>

@@ -115,8 +115,8 @@ export const NowRail = forwardRef<HTMLDivElement, {
       {/* Repère pour faire défiler jusqu'à maintenant */}
       {nowY !== null && <div ref={markerRef} className="absolute h-px w-px" style={{ top: nowY, left: 0 }} />}
       {live && (
-        labelY !== null && <span className="absolute z-[2] text-right text-[11px] font-bold tabular-nums transition-[top] duration-700"
-          style={{ left: TL_PAD, width: TL_TIME_W, top: (labelY ?? nowY!) - 8, color: accent }}>
+        labelY !== null && <span className="absolute z-[2] text-right text-xs font-bold tabular-nums transition-[top] duration-700"
+          style={{ left: TL_PAD, width: TL_TIME_W, top: (labelY ?? nowY!) - 8, color: 'var(--accent-ink)' }}>
           {pad(Math.floor(nowMinutes! / 60))}:{pad(Math.floor(nowMinutes!) % 60)}
         </span>
       )}
