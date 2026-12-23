@@ -39,6 +39,7 @@ export interface PushStore {
   /** Enregistre les clés seulement si aucune n'existe ; renvoie les clés en place. */
   initVapid(keys: VapidKeyPair): Promise<VapidKeyPair>;
   saveSubscription(subId: string, sub: StoredSubscription): Promise<void>;
+  getSubscription(subId: string): Promise<StoredSubscription | null>;
   deleteSubscription(subId: string): Promise<void>;
   replaceReminders(subId: string, reminders: StoredReminder[]): Promise<void>;
   /** Retire atomiquement et renvoie les rappels arrivés à échéance. */
@@ -63,6 +64,15 @@ export interface PushStore {
   hashSet(k: string, fields: Record<string, unknown>): Promise<void>;
   hashDel(k: string, fields: string[]): Promise<void>;
   hashGetAll<T>(k: string): Promise<Record<string, T>>;
+  hashCount(k: string): Promise<number>;
+  /** Ajoute seulement les champs absents */
+  hashSetNew(k: string, fields: Record<string, unknown>): Promise<void>;
+  /** Lit et vide d'un coup */
+  hashTake<T>(k: string): Promise<Record<string, T>>;
+  /** File des notifications de calendriers partagés : une entrée déjà en attente garde son heure */
+  queueAdd(member: string, at: number): Promise<void>;
+  /** Entrées arrivées à échéance ; chacune n'est donnée qu'à un seul appelant */
+  queueClaim(now: number, limit: number): Promise<string[]>;
 }
 
 const SYNC_TTL_SECONDS = 60 * 60 * 24 * 365; // espace oublié après 1 an sans synchro
@@ -76,6 +86,7 @@ const key = {
   due: 'planneros:due',
   sync: (id: string) => `planneros:sync:${id}`,
   syncVersions: 'planneros:syncversions',
+  queue: 'planneros:calqueue',
   feed: (token: string) => `planneros:feed:${token}`,
   feedOf: (space: string) => `planneros:feedof:${space}`,
 };
@@ -103,6 +114,10 @@ class RedisStore implements PushStore {
 
   async saveSubscription(subId: string, sub: StoredSubscription) {
     await this.redis.set(key.sub(subId), sub, { ex: SUB_TTL_SECONDS });
+  }
+
+  async getSubscription(subId: string) {
+    return (await this.redis.get<StoredSubscription>(key.sub(subId))) ?? null;
   }
 
   async deleteSubscription(subId: string) {
@@ -210,6 +225,35 @@ class RedisStore implements PushStore {
     return (await this.redis.hgetall<Record<string, T>>(k)) ?? {};
   }
 
+  async hashCount(k: string) {
+    return this.redis.hlen(k);
+  }
+
+  async hashSetNew(k: string, fields: Record<string, unknown>) {
+    const list = Object.entries(fields);
+    if (!list.length) return;
+    const tx = this.redis.multi();
+    for (const [f, v] of list) tx.hsetnx(k, f, v);
+    tx.expire(k, SUB_TTL_SECONDS);
+    await tx.exec();
+  }
+
+  async hashTake<T>(k: string) {
+    const [all] = await this.redis.multi().hgetall<Record<string, T>>(k).del(k).exec<[Record<string, T> | null, number]>();
+    return all ?? {};
+  }
+
+  async queueAdd(member: string, at: number) {
+    await this.redis.zadd(key.queue, { nx: true }, { score: at, member });
+  }
+
+  async queueClaim(now: number, limit: number) {
+    const members = await this.redis.zrange<string[]>(key.queue, 0, now, { byScore: true, offset: 0, count: limit });
+    const mine: string[] = [];
+    for (const m of members) if ((await this.redis.zrem(key.queue, m)) === 1) mine.push(m);
+    return mine;
+  }
+
   async claimDue(now: number, limit: number) {
     const members = await this.redis.zrange<string[]>(key.due, 0, now, {
       byScore: true,
@@ -265,6 +309,33 @@ class MemoryStore implements PushStore {
   async hashGetAll<T>(k: string) {
     return { ...(this.hashes.get(k) ?? {}) } as Record<string, T>;
   }
+
+  async hashCount(k: string) {
+    return Object.keys(this.hashes.get(k) ?? {}).length;
+  }
+
+  async hashSetNew(k: string, fields: Record<string, unknown>) {
+    this.hashes.set(k, { ...fields, ...(this.hashes.get(k) ?? {}) });
+  }
+
+  async hashTake<T>(k: string) {
+    const all = await this.hashGetAll<T>(k);
+    this.hashes.delete(k);
+    return all;
+  }
+
+  private queue = new Map<string, number>();
+
+  async queueAdd(member: string, at: number) {
+    if (!this.queue.has(member)) this.queue.set(member, at);
+  }
+
+  async queueClaim(now: number, limit: number) {
+    const mine = [...this.queue].filter(([, at]) => at <= now).slice(0, limit).map(([m]) => m);
+    for (const m of mine) this.queue.delete(m);
+    return mine;
+  }
+
   private feeds = new Map<string, string>();
   private feedOf = new Map<string, string>();
 
@@ -330,6 +401,10 @@ class MemoryStore implements PushStore {
 
   async saveSubscription(subId: string, sub: StoredSubscription) {
     this.subs.set(subId, sub);
+  }
+
+  async getSubscription(subId: string) {
+    return this.subs.get(subId) ?? null;
   }
 
   async deleteSubscription(subId: string) {

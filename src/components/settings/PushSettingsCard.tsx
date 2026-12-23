@@ -4,13 +4,12 @@ import { BellRing, Send, BellOff } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import {
-  disablePush, enablePush, needsHomeScreenInstall, sendTestPush, syncPushReminders,
+  activatePush, disablePush, needsHomeScreenInstall, sendTestPush,
 } from '@/lib/push';
 
 export function PushSettingsCard({ onStatus }: { onStatus: (msg: string) => void }) {
-  const { tasks, settings, updateSettings } = useAppStore(
+  const { settings, updateSettings } = useAppStore(
     useShallow(state => ({
-      tasks: state.tasks,
       settings: state.settings,
       updateSettings: state.updateSettings,
     }))
@@ -29,9 +28,7 @@ export function PushSettingsCard({ onStatus }: { onStatus: (msg: string) => void
   };
 
   const handleEnable = () => run(async () => {
-    await enablePush();
-    await updateSettings({ pushEnabled: true });
-    const count = await syncPushReminders(tasks, settings);
+    const count = await activatePush();
     onStatus(`Notifications activées · ${count} rappel${count > 1 ? 's' : ''} programmé${count > 1 ? 's' : ''}.`);
   });
 

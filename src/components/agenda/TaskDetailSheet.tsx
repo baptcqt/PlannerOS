@@ -13,7 +13,8 @@ import type { TaskItem, SubTask } from '@/types';
 import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { templateFromTask } from '@/lib/templates';
-import { cleanName, MAX_NAME, shareTask, toShared } from '@/lib/share';
+import { AskNameSheet } from '@/components/task/AskNameSheet';
+import { shareTasks, toShared } from '@/lib/share';
 import { useOverflow } from '@/lib/overflow';
 import { playCompletionSound } from '@/lib/audio';
 import { formatDuration, timeToMinutes, minutesToTime, toLocalDateStr, recurrenceLabel, isSubtaskDone } from '@/lib/dateUtils';
@@ -23,7 +24,7 @@ import { useShared } from '@/lib/shared';
 import { NewsDot } from '@/components/common/SharedCalBadge';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { ImportedEventPanel } from './ImportedEventPanel';
-import { BottomSheet, SHEET_LARGE } from '@/components/sport/BottomSheet';
+import { SHEET_LARGE } from '@/components/sport/BottomSheet';
 import { breakdownTask } from '@/lib/breakdown';
 import { generateId } from '@/lib/dateUtils';
 import { isSportTask } from '@/sport/hevy';
@@ -90,7 +91,6 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
   const [splitNote, setSplitNote] = useState<string | null>(null);
   const [shareNote, setShareNote] = useState<string | null>(null);
   const [askName, setAskName] = useState(false);
-  const [nameDraft, setNameDraft] = useState('');
 
   const openedNews = useShared(s => s.opened);
 
@@ -176,8 +176,8 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
       label: 'Partager',
       run: async (scope) => {
         setPending(null);
-        const result = await shareTask(toShared(liveTask, name, scope === 'occurrence' ? occurrenceDate : undefined));
-        setShareNote(result === 'copied' ? 'Lien copié : colle-le dans un message.' : result === 'error' ? 'Partage impossible sur cet appareil.' : null);
+        const result = await shareTasks([toShared(liveTask, name, scope === 'occurrence' ? occurrenceDate : undefined)]);
+        setShareNote(result === 'copied' ? 'Lien copié : colle-le dans un message.' : result === 'toolong' ? 'Notes trop longues pour un lien.' : result === 'error' ? 'Partage impossible sur cet appareil.' : null);
       },
     });
   };
@@ -707,20 +707,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                     </span>
                   </motion.button>
                 )}
-                <BottomSheet open={askName} onClose={() => setAskName(false)} size="compact" z={80}>
-                  <form onSubmit={e => { e.preventDefault(); handleShare(cleanName(nameDraft)); }} className="space-y-3 px-5 pb-6">
-                    <label className="block text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
-                      Quel nom afficher à la personne ?
-                      <input autoFocus value={nameDraft} maxLength={MAX_NAME} onChange={e => setNameDraft(e.target.value)}
-                        placeholder="Prénom ou pseudo" autoComplete="nickname" enterKeyHint="send"
-                        className="mt-3 w-full rounded-2xl px-4 py-3 text-[16px] font-normal outline-none" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
-                    </label>
-                    <button type="submit" className="min-h-[48px] w-full rounded-2xl py-3 text-[15px] font-semibold" style={{ backgroundColor: settings.accentColor, color: 'var(--on-accent)' }}>
-                      {cleanName(nameDraft) ? `Partager en tant que ${cleanName(nameDraft)}` : 'Partager sans nom'}
-                    </button>
-                    <p className="text-center text-[13px]" style={{ color: 'var(--text-secondary)' }}>Demandé une seule fois. Modifiable dans Paramètres › Ton nom.</p>
-                  </form>
-                </BottomSheet>
+                <AskNameSheet open={askName} onClose={() => setAskName(false)} onDone={handleShare} />
 
                 <motion.button
                   type="button"

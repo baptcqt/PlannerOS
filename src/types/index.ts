@@ -122,6 +122,9 @@ export interface CalendarFeed {
 }
 
 /** Calendrier partagé entre amis ; le code est le secret qui y donne accès */
+/** Notifications possibles pour un calendrier partagé */
+export type CalendarNotif = 'new' | 'time' | 'deleted' | 'edit' | 'member' | 'done' | 'step' | 'all';
+
 export interface SharedCalendar {
   id: string;
   code: string;
@@ -129,6 +132,8 @@ export interface SharedCalendar {
   color: string;
   /** Adresse du serveur qui l'héberge, si ce n'est pas celui de cette installation */
   server?: string;
+  /** Notifications choisies (absent : réglage par défaut) */
+  notifs?: CalendarNotif[];
 }
 
 export interface AppSettings {

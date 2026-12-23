@@ -39,18 +39,20 @@ export interface PushPayload {
   body: string;
   tag?: string;
   url?: string;
+  /** Durée de validité si le téléphone est éteint (secondes) */
+  ttl?: number;
 }
 
 /** Envoie une notification. Renvoie 'gone' si l'abonnement n'existe plus. */
 export async function sendPush(
   subscription: StoredSubscription,
-  payload: PushPayload
+  { ttl, ...payload }: PushPayload
 ): Promise<'ok' | 'gone' | 'error'> {
   const vapid = await getVapidKeys();
   try {
     await sendNotification(subscription, JSON.stringify(payload), {
       vapidDetails: { subject: VAPID_SUBJECT, ...vapid },
-      TTL: 60 * 30, // inutile de livrer un rappel avec plus de 30 min de retard
+      TTL: ttl ?? 60 * 30, // inutile de livrer un rappel avec plus de 30 min de retard
       urgency: 'high',
       topic: payload.tag ? subscriptionId(payload.tag).slice(0, 32) : undefined,
     });

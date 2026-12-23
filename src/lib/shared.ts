@@ -13,6 +13,7 @@ import { create } from 'zustand';
 import { db } from './db';
 import { generateId, getTasksForDate, toLocalDateStr } from './dateUtils';
 import { generateSyncCode, normalizeSyncCode } from './sync';
+import { deviceOf, syncWatches } from './calendarPush';
 import { useAppStore } from '@/store/useAppStore';
 import type { SharedCalendar, TaskItem, TaskRecurrence } from '@/types';
 
@@ -68,12 +69,16 @@ interface SharedState {
   unreadDates: Map<string, Set<string>>;
   /** Dernière erreur de synchro, par calendrier */
   errors: Record<string, string>;
+  /** Inscription aux notifications en échec, par calendrier */
+  pushErrors: Record<string, string>;
+  /** Tâche à ouvrir (notification touchée) */
+  focus: { taskId: string; date: string | null } | null;
   /** Nouveautés de la fiche ouverte (gardées affichées alors qu'elles sont déjà « vues ») */
   opened: { taskId: string; news: News[] } | null;
   sheet: { mode: 'create' } | { mode: 'manage'; cal: string } | { mode: 'join'; code: string; name: string; color: string; by?: string; server?: string; pasted: boolean } | { mode: 'broken' } | null;
 }
 export const useShared = create<SharedState>()(() => ({
-  rows: {}, me: {}, unreadTasks: new Set(), unreadDates: new Map(), errors: {}, opened: null, sheet: null,
+  rows: {}, me: {}, unreadTasks: new Set(), unreadDates: new Map(), errors: {}, pushErrors: {}, focus: null, opened: null, sheet: null,
 }));
 export const openSharedSheet = (sheet: SharedState['sheet']) => useShared.setState({ sheet });
 
@@ -287,7 +292,7 @@ export const hostOf = (server: string) => server.replace(/^https?:\/\//, '');
 const TIMEOUT_MS = 12_000;
 
 /** Échange avec un serveur : le mien, ou celui de l'ami qui héberge le calendrier */
-async function exchange(server: string | undefined, spaces: { code: string; since: number; changes: unknown[] }[]): Promise<SpaceResult[]> {
+async function exchange(server: string | undefined, spaces: { code: string; device?: string; since: number; changes: unknown[] }[]): Promise<SpaceResult[]> {
   let res: Response;
   try {
     res = await fetch(`${server ?? ''}/api/sync`, {
@@ -319,6 +324,8 @@ async function runSync(only?: SharedCalendar[]): Promise<void> {
   const { settings } = useAppStore.getState();
   const waiting = (c: SharedCalendar) => !!c.server && (retryAt.get(c.server) ?? 0) > Date.now();
   const cals = only ?? calendars().filter(c => !waiting(c));
+  // Plus aucun calendrier : dernier désabonnement éventuel
+  if (!only && !calendars().length && navigator.onLine) await syncWatches([], () => Promise.resolve('')).catch(() => undefined);
   if (!cals.length || !settings.syncCode || !navigator.onLine) return;
   const mes = await Promise.all(cals.map(c => memberId(settings.syncCode!, c.code)));
   const sinceOf = async (c: SharedCalendar) => (await db.shared.get(rowKey(c.id, '_since')))?.updatedAt ?? 0;
@@ -333,7 +340,7 @@ async function runSync(only?: SharedCalendar[]): Promise<void> {
       sent.push(pullOnly ? [] : await db.shared.where('cal').equals(cals[i].id).filter(r => !!r.dirty).toArray());
     }
     const spaces = await Promise.all(list.map(async (i, n) => ({
-      code: cals[i].code, since: await sinceOf(cals[i]),
+      code: cals[i].code, device: deviceOf(cals[i].id), since: await sinceOf(cals[i]),
       // Le serveur veut task.id identique à l'identifiant de l'élément : le contenu est donc emballé
       changes: sent[n].map(r => ({ id: r.id, updatedAt: r.updatedAt, task: { id: r.id, v: r.data } })),
     })));
@@ -375,6 +382,8 @@ async function runSync(only?: SharedCalendar[]): Promise<void> {
   const old = useShared.getState().errors;
   for (const c of calendars()) if (!cals.includes(c) && old[c.id]) errors[c.id] = old[c.id];
   useShared.setState({ errors });
+  // Après la lecture : le serveur sait alors que cet appareil est à jour (`only` : calendrier pas encore dans les réglages)
+  if (!only) useShared.setState({ pushErrors: await syncWatches(calendars(), c => memberId(settings.syncCode!, c.code)).catch(() => ({})) });
   if (only && errors[only[0].id]) throw new Error(errors[only[0].id]);
 }
 export const syncShared = () => queued(() => runSync());
@@ -473,6 +482,22 @@ export function openShared(taskId: string, cal: string): void {
     });
     await refreshShared();
   }).then(() => syncShared());
+}
+/** Notification touchée : la fiche s'ouvre dès que la tâche est là (elle arrive peut-être avec la synchro) */
+export function focusTask(taskId: string, day: string | null): void {
+  const run = () => {
+    const task = useAppStore.getState().tasks.find(t => t.id === taskId);
+    if (!task) return false;
+    const st = useShared.getState();
+    const d = Object.values(st.rows).map(r => r[`t:${taskId}`]?.data as SharedTaskData | undefined).find(Boolean);
+    const date = day ?? (task.recurrence === 'none' || !d ? task.date : nextOccurrence(d, toLocalDateStr()));
+    useAppStore.getState().setActiveTab('agenda');
+    useShared.setState({ focus: { taskId, date } });
+    return true;
+  };
+  // La synchro d'abord (la tâche a peut-être changé de jour), sans attendre plus de 3 s un serveur lent
+  const synced = syncShared().catch(() => undefined);
+  void Promise.race([synced, new Promise(r => setTimeout(r, 3_000))]).then(() => run() || synced.then(run));
 }
 export const closeShared = () => useShared.setState({ opened: null });
 
@@ -614,8 +639,9 @@ export function startShared(): void {
   let timer = 0;
   const soon = () => { window.clearTimeout(timer); timer = window.setTimeout(() => void syncShared(), AFTER_CHANGE_MS); };
   useAppStore.subscribe((st, prev) => {
-    if (st.settings.sharedCalendars !== prev.settings.sharedCalendars || st.settings.syncCode !== prev.settings.syncCode) void queued(cleanup).then(syncShared);
-    else if (st.settings.displayName !== prev.settings.displayName) soon();
+    const ids = (l: SharedCalendar[] = []) => l.map(c => c.id).join();
+    if (ids(st.settings.sharedCalendars) !== ids(prev.settings.sharedCalendars) || st.settings.syncCode !== prev.settings.syncCode) void queued(cleanup).then(syncShared);
+    else if (st.settings.sharedCalendars !== prev.settings.sharedCalendars || st.settings.displayName !== prev.settings.displayName || st.settings.pushEnabled !== prev.settings.pushEnabled) soon();
     else if (st.tasks !== prev.tasks && calendars().length) {
       // Seulement si une tâche partagée a changé (ajout, modification ou suppression)
       const pick = (l: TaskItem[]) => l.filter(t => t.sharedCal);

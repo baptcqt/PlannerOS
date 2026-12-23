@@ -1,6 +1,7 @@
 // Notifications push (app fermée) : abonnement du navigateur et envoi de la
 // liste des rappels à venir au serveur (fonctions Vercel dans /api/push).
 import type { TaskItem } from '@/types';
+import { useAppStore } from '@/store/useAppStore';
 import { computeReminders, type ReminderOptions } from './reminders';
 
 const SYNC_HORIZON_DAYS = 14;
@@ -107,6 +108,14 @@ export async function enablePush(): Promise<PushSubscription> {
     }
     throw err;
   }
+}
+
+/** Active tout sur cet appareil : abonnement, réglage, rappels à venir. Renvoie le nombre de rappels programmés. */
+export async function activatePush(): Promise<number> {
+  await enablePush();
+  const { tasks, settings, updateSettings } = useAppStore.getState();
+  await updateSettings({ pushEnabled: true });
+  return syncPushReminders(tasks, settings);
 }
 
 export async function disablePush(): Promise<void> {

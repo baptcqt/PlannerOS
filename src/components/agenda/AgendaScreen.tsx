@@ -1,6 +1,7 @@
 // Écran principal Agenda – timeline heure par heure avec Drag & Drop et sélecteur mensuel
 import { EASE_OUT_CSS } from '@/lib/motion';
 import { onColor } from '@/lib/contrast';
+import { useShared } from '@/lib/shared';
 import { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, forwardRef, Fragment } from 'react';
 import { useDaySwipe } from '@/hooks/useDaySwipe';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -35,6 +36,9 @@ import { AllDayRow } from './AllDayRow';
 import { useOverflow } from '@/lib/overflow';
 import { MonthCalendar } from './MonthCalendar';
 import { FreezeLayout } from './freeze';
+import { SelectionBar } from './SelectionBar';
+import { pickKey, selectable, usePickGestures, useSelection } from '@/lib/selection';
+import { useHaptics } from '@/hooks/useHaptics';
 
 const ASKED_KEY = 'planneros:overflow:asked';
 
@@ -205,6 +209,15 @@ export function AgendaScreen() {
   );
 
   const [selectedTask, setSelectedTask] = useState<TaskItem | null>(null);
+  // Notification touchée : le bon jour, puis la fiche
+  const focus = useShared(s => s.focus);
+  useEffect(() => {
+    if (!focus) return;
+    if (focus.date) setSelectedDate(focus.date);
+    const task = (focus.date ? getTasksForDate(tasks, focus.date) : tasks).find(t => t.id.split('__')[0] === focus.taskId) ?? tasks.find(t => t.id === focus.taskId);
+    if (task) setSelectedTask(task);
+    useShared.setState({ focus: null });
+  }, [focus, tasks, setSelectedDate]);
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
   const [pickerMonth, setPickerMonth] = useState(() => parseISO(selectedDate));
   const [overdueDismissed, setOverdueDismissed] = useState(false);
@@ -308,6 +321,10 @@ export function AgendaScreen() {
     timelineRef.current?.scrollTo({ top: 0 });
   }, [setSelectedDate]);
   useDaySwipe(timelineRef, handleDaySwipe);
+  // Appui long : sélection de plusieurs tâches (vues complète, minimaliste et calendrier)
+  const { vibrateMedium, vibrateLight } = useHaptics();
+  usePickGestures(timelineRef, vibrateMedium, vibrateLight);
+  const selecting = useSelection(s => s.on);
   const now = useNow();
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
   const isTodaySelectedEarly = selectedDate === toLocalDateStr(now);
@@ -530,6 +547,12 @@ export function AgendaScreen() {
 
   const allDayOrUnscheduled = dayTasks.filter(t => (t.startTime === null || t.isAllDay) && passesFilter(t, filter));
   const isTodaySelected = selectedDate === todayStr;
+  const dayKeys = selecting ? dayTasks.filter(t => selectable(t) && passesFilter(t, filter)).map(t => pickKey(t, selectedDate)) : [];
+  // Filtre changé : une tâche qu'on ne voit plus ne doit pas rester sélectionnée
+  useEffect(() => {
+    if (!filter.length) return;
+    useSelection.getState().keep(p => { const t = useAppStore.getState().tasks.find(x => x.id === p.id); return !!t && passesFilter(t, filter); });
+  }, [filter]);
 
   // Aujourd'hui, les créneaux libres s'adaptent à l'heure : un créneau déjà
   // passé disparaît, celui en cours ne compte que le temps qu'il reste.
@@ -775,7 +798,7 @@ export function AgendaScreen() {
       <div
         ref={timelineRef}
         className="min-h-0 flex-1 overflow-y-auto scroll-touch pb-32 relative"
-        style={{ backgroundColor: 'var(--bg-card)', touchAction: 'pan-y', overscrollBehavior: 'none', paddingBottom: phoneOpen ? calTarget + 128 : undefined, paddingTop: calView ? 44 : 26 }}
+        style={{ backgroundColor: 'var(--bg-card)', touchAction: 'pan-y', overscrollBehavior: 'none', paddingBottom: phoneOpen ? calTarget + (selecting ? 160 : 128) : selecting ? 160 : undefined, WebkitTouchCallout: 'none', paddingTop: calView ? 44 : 26 }}
       >
         <FreezeLayout.Provider value={freeze}>
 
@@ -966,6 +989,7 @@ export function AgendaScreen() {
       />
       <FilterSheet open={filterOpen} onClose={() => setFilterOpen(false)} />
       <OverflowSheet />
+      <SelectionBar dayKeys={dayKeys} />
     </div>
   );
 }

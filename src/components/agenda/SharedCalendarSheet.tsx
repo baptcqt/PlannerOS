@@ -9,6 +9,7 @@ import { CopyForOtherApp } from '@/components/common/CopyForOtherApp';
 import { cleanName, MAX_NAME } from '@/lib/share';
 import { needsHomeScreenInstall } from '@/lib/push';
 import { formatSyncCode, generateSyncCode, resetSyncState } from '@/lib/sync';
+import { CalendarNotifs } from './CalendarNotifs';
 import { createCalendar, hostOf, inviteLink, joinCalendar, leaveCalendar, membersOf, metaOf, openSharedSheet, updateCalendar, useShared } from '@/lib/shared';
 import type { SharedCalendar } from '@/types';
 
@@ -217,6 +218,7 @@ function Manage({ cal }: { cal: SharedCalendar }) {
           </li>
         ))}
       </ul>
+      <CalendarNotifs cal={cal} />
       <p className="text-[13px] leading-snug" style={muted}>Pour ajouter une tâche ici : bouton +, puis choisis «&nbsp;{meta.name}&nbsp;» dans Calendrier.</p>
       {(!syncCode || syncError) && <Problem text={syncCode ? syncError ?? null : 'Synchro désactivée : réactive-la dans Paramètres › Sauvegarde et synchro.'} />}
       <Problem text={error} />

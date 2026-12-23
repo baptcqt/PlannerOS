@@ -9,6 +9,8 @@
 import { handle, json, readJson } from './_lib/push.js';
 import { getStore, type SyncRecord } from './_lib/store.js';
 import { spaceId } from './_lib/space.js';
+import { noteChanges, noteRead } from './_lib/calendarNotify.js';
+import { CORS, open } from './_lib/cors.js';
 
 const MAX_CHANGES = 3000;
 const MAX_RECORDS = 5000;
@@ -46,14 +48,10 @@ function parseChanges(value: unknown): Change[] | null {
 const MAX_SPACES = 20;
 /** Code d'un calendrier partagé (un code personnel fait 20 caractères : jamais confondu) */
 const CALENDAR_CODE = /^CAL[A-Z0-9]{20}$/;
-/** Un ami peut avoir sa propre installation : son app lit le calendrier ici, depuis une autre adresse.
- *  Aucun cookie ni identifiant en jeu : seul le code secret du calendrier donne accès. */
-const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400' };
-const open = (res: Response) => { for (const [k, v] of Object.entries(CORS)) res.headers.set(k, v); return res; };
 
 export const OPTIONS = async () => new Response(null, { status: 204, headers: CORS });
 
-interface SpaceRequest { code?: unknown; since?: unknown; changes?: unknown }
+interface SpaceRequest { code?: unknown; device?: unknown; since?: unknown; changes?: unknown }
 type SpaceResult = { serverTime: number; records: { id: string; updatedAt: number; task: unknown }[] } | { error: string; status: number };
 
 /** Corps { code, since, changes } : l'espace personnel. Corps { spaces: [...] } : les calendriers
@@ -105,6 +103,16 @@ async function syncSpace(data: SpaceRequest | null): Promise<SpaceResult> {
   // Espace créé avant les versions : on note la sienne une fois pour toutes
   if (version === null && !hasNew) {
     await store.syncTouch(space, Math.max(0, ...Object.values(existing).map(r => r.receivedAt)));
+  }
+
+  // Calendrier partagé : prépare les notifications (jamais au prix de la synchro)
+  if (CALENDAR_CODE.test(code)) {
+    try {
+      if (hasNew) await noteChanges(space, existing, accepted, serverTime);
+      if (!upToDate) await noteRead(space, data?.device, serverTime);
+    } catch (err) {
+      console.error('Notification de calendrier', err);
+    }
   }
 
   const merged = { ...existing, ...accepted };

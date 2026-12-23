@@ -4,6 +4,7 @@
 // Sans risque si appelé plus souvent : seuls les rappels dus partent, une fois.
 import { handle, json, sendPush, subscriptionId } from '../push.js';
 import { getStore } from '../store.js';
+import { flushCalendars } from '../calendarNotify.js';
 
 // Un rappel en retard de plus de 15 min (panne, cron arrêté) n'est plus utile
 const MAX_LATENESS_MS = 15 * 60_000;
@@ -45,7 +46,10 @@ async function run(req: Request): Promise<Response> {
     }
   }
 
-  return json({ ok: true, due: due.length, sent, skipped, removedSubscriptions: goneSubs.size });
+  // Calendriers partagés : une panne ici ne doit jamais bloquer les rappels
+  const calendars = await flushCalendars(now).catch(err => { console.error('Notifications de calendriers', err); return -1; });
+
+  return json({ ok: true, calendars, due: due.length, sent, skipped, removedSubscriptions: goneSubs.size });
 }
 
 export const GET = handle(run);

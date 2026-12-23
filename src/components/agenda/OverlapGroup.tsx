@@ -12,6 +12,8 @@ import { minutesToTime, timeToMinutes } from '@/lib/dateUtils';
 import { setOverride } from '@/lib/prefs';
 import { SharedByBadge } from '@/components/common/SharedByBadge';
 import { SharedCalBadge, TaskNewsDot } from '@/components/common/SharedCalBadge';
+import { pickAttrs, pickKey, selectable, useSelection, type PickState } from '@/lib/selection';
+import { PICK_RING, SelectCircle } from '@/components/common/SelectCircle';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { cardHeight } from './timeline';
 
@@ -37,6 +39,8 @@ function OverlapGroupView({ tasks, date, onDetailOpen, compact = false, density 
   const toggleTaskComplete = useAppStore(state => state.toggleTaskComplete);
   const settings = useAppStore(state => state.settings);
   const { vibrateSuccess } = useHaptics();
+  const selecting = useSelection(s => s.on);
+  const picks = useSelection(s => s.picks);
 
   const complete = async (task: TaskItem) => {
     if (task.source === 'calendar_ics') setOverride(task.id, { done: !task.completed });
@@ -77,26 +81,29 @@ function OverlapGroupView({ tasks, date, onDetailOpen, compact = false, density 
           style={{
             minHeight: minimal ? undefined : cardHeight(end - start0, density) - LABEL_H,
             backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)',
-            opacity: compact && allDone ? 0.58 : 1,
+            opacity: compact && allDone && !selecting ? 0.58 : 1,
           }}
         >
           {sorted.map((task, i) => {
             const done = isDone(task, date);
             const isICS = task.source === 'calendar_ics';
             const tEnd = minutesToTime(timeToMinutes(task.startTime!) + task.durationMinutes);
+            const pick: PickState = !selecting ? null : !selectable(task) ? 'no' : !!picks[pickKey(task, date)];
             const cur = minimal && !!currentIds?.has(task.id);
             return (
               <motion.div
                 key={task.id}
                 whileTap={{ scale: 0.98 }}
                 onClick={() => onDetailOpen(task)}
+                {...pickAttrs(task, date)}
                 className={`relative flex cursor-pointer items-center gap-2 select-none ${cur ? 'px-3 py-2.5' : minimal ? 'px-2.5 py-1' : 'flex-1 px-3 py-2'}`}
                 style={{
                   borderTop: i > 0 ? '1px solid var(--border-subtle)' : undefined,
-                  boxShadow: `inset ${cur ? 4 : 3}px 0 0 ${task.color}`,
+                  boxShadow: pick === true ? PICK_RING : `inset ${cur ? 4 : 3}px 0 0 ${task.color}`,
+                  borderRadius: pick === true ? 14 : undefined,
                   backgroundColor: cur ? `${task.color}24` : undefined,
                   minHeight: cur ? 64 : undefined,
-                  opacity: !done && compact ? 0.6 : 1,
+                  opacity: pick === 'no' ? 0.4 : pick === true ? 1 : !done && compact ? 0.6 : 1,
                 }}
               >
                 {/* Événement d'un calendrier partagé : liseré en pointillés autour de sa ligne */}
@@ -121,7 +128,7 @@ function OverlapGroupView({ tasks, date, onDetailOpen, compact = false, density 
                   </span>
                   {cur && <span className="block text-xs font-semibold" style={{ color: 'var(--accent-ink)' }}>En cours · jusqu'à {tEnd}</span>}
                 </div>
-                <button
+                {pick !== null ? <SelectCircle state={pick} size={20} /> : <button
                   type="button"
                   onClick={e => { e.stopPropagation(); void complete(task); }}
                   className="tap44 -mr-1 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full"
@@ -131,7 +138,7 @@ function OverlapGroupView({ tasks, date, onDetailOpen, compact = false, density 
                     style={{ borderColor: task.color, backgroundColor: done ? task.color : 'transparent' }}>
                     {done && <Check size={11} color={onColor(task.color)} strokeWidth={3} />}
                   </div>
-                </button>
+                </button>}
               </motion.div>
             );
           })}

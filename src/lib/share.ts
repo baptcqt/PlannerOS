@@ -1,4 +1,4 @@
-// Partage d'une tâche par lien : toute la tâche est dans le lien, après « # ». Cette partie n'est jamais
+// Partage d'une ou plusieurs tâches par lien : tout est dans le lien, après « # ». Cette partie n'est jamais
 // envoyée au serveur : aucune fonction Vercel, rien de stocké. La personne qui l'ouvre en reçoit une copie.
 import { create } from 'zustand';
 import { parseISO, isValid, format } from 'date-fns';
@@ -88,14 +88,22 @@ export function toShared(task: TaskItem, by: string, occurrence?: string): Share
   };
 }
 
-export async function buildShareLink(t: SharedTask): Promise<string> {
-  // Clés courtes et valeurs par défaut omises : lien plus court
-  const compact = {
+/** Au plus dans un lien */
+const MAX_TASKS = 50;
+
+// Clés courtes et valeurs par défaut omises : lien plus court
+const pack = (t: SharedTask) => ({
     t: t.title, n: t.notes || undefined, d: t.date ?? undefined, h: t.startTime ?? undefined, m: t.durationMinutes,
     a: t.isAllDay ? 1 : undefined, c: t.color, i: t.icon, r: t.recurrence === 'none' ? undefined : t.recurrence,
     j: t.recurrenceDays, s: t.steps.length ? t.steps : undefined, k: t.categoryId, p: t.by,
-  };
+});
+
+/** Une tâche : l'objet seul (lisible par les versions précédentes) ; plusieurs : { l: [...], p: nom }. null : trop long */
+export async function buildShareLink(list: SharedTask[]): Promise<string | null> {
+  if (!list.length || list.length > MAX_TASKS) return null;
+  const compact = list.length === 1 ? pack(list[0]) : { l: list.map(t => ({ ...pack(t), p: undefined })), p: list[0].by };
   const raw = new TextEncoder().encode(JSON.stringify(compact));
+  if (raw.length > MAX_JSON) return null;
   let code = `j${toBase64Url(raw)}`;
   if (typeof CompressionStream !== 'undefined') {
     try {
@@ -104,7 +112,7 @@ export async function buildShareLink(t: SharedTask): Promise<string> {
       if (z.length < code.length) code = z;
     } catch { /* navigateur sans deflate-raw : lien non compressé */ }
   }
-  return `${window.location.origin}/#${HASH_KEY}=${code}`;
+  return code.length > MAX_CODE ? null : `${window.location.origin}/#${HASH_KEY}=${code}`;
 }
 
 // ───────── Lecture (contenu venu de l'extérieur : tout est vérifié) ─────────
@@ -113,7 +121,31 @@ export const hasShareLink = (text: string) => LINK_RE.test(text);
 
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
 
-export async function parseShareLink(text: string): Promise<SharedTask | null> {
+function unpack(x: unknown, by: unknown): SharedTask | null {
+  if (!x || typeof x !== 'object') return null;
+  const o = x as Record<string, unknown>;
+  const title = str(o.t, MAX.title).trim();
+  if (!title) return null;
+  const date = typeof o.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(o.d) && isValid(parseISO(o.d)) ? o.d : null;
+  const isAllDay = date !== null && o.a === 1;
+  const time = date && !isAllDay && typeof o.h === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(o.h) ? o.h : null;
+  const days = Array.isArray(o.j) ? [...new Set(o.j.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6))] : [];
+  let recurrence = date ? RECURRENCES.find(r => r === o.r) ?? 'none' : 'none';
+  if (recurrence === 'custom' && !days.length) recurrence = 'none';
+  const color = typeof o.c === 'string' && /^#[0-9a-f]{6}$/i.test(o.c) && !isReservedColor(o.c) ? o.c : '#3B82F6';
+  return {
+    title, date, isAllDay, startTime: time, color, recurrence,
+    notes: str(o.n, MAX.notes),
+    durationMinutes: typeof o.m === 'number' && o.m >= 1 && o.m <= 1440 ? Math.round(o.m) : 30,
+    icon: typeof o.i === 'string' && /^[A-Za-z0-9-]{1,40}$/.test(o.i) ? o.i : 'CheckCircle2',
+    recurrenceDays: recurrence === 'custom' ? days : undefined,
+    steps: Array.isArray(o.s) ? o.s.slice(0, MAX.steps).map(s => str(s, MAX.step).trim()).filter(Boolean) : [],
+    categoryId: DEFAULT_CATEGORIES.find(c => c.id === o.k)?.id,
+    by: cleanName(str(by, 200)) || undefined,
+  };
+}
+
+export async function parseShareLink(text: string): Promise<SharedTask[] | null> {
   const code = text.match(LINK_RE)?.[1];
   if (!code || code.length > MAX_CODE) return null;
   try {
@@ -122,25 +154,9 @@ export async function parseShareLink(text: string): Promise<SharedTask | null> {
       ? await readAll(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')), MAX_JSON)
       : bytes;
     const o = JSON.parse(new TextDecoder().decode(raw)) as Record<string, unknown> | null;
-    const title = str(o?.t, MAX.title).trim();
-    if (!o || !title) return null;
-    const date = typeof o.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(o.d) && isValid(parseISO(o.d)) ? o.d : null;
-    const isAllDay = date !== null && o.a === 1;
-    const time = date && !isAllDay && typeof o.h === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(o.h) ? o.h : null;
-    const days = Array.isArray(o.j) ? [...new Set(o.j.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6))] : [];
-    let recurrence = date ? RECURRENCES.find(r => r === o.r) ?? 'none' : 'none';
-    if (recurrence === 'custom' && !days.length) recurrence = 'none';
-    const color = typeof o.c === 'string' && /^#[0-9a-f]{6}$/i.test(o.c) && !isReservedColor(o.c) ? o.c : '#3B82F6';
-    return {
-      title, date, isAllDay, startTime: time, color, recurrence,
-      notes: str(o.n, MAX.notes),
-      durationMinutes: typeof o.m === 'number' && o.m >= 1 && o.m <= 1440 ? Math.round(o.m) : 30,
-      icon: typeof o.i === 'string' && /^[A-Za-z0-9-]{1,40}$/.test(o.i) ? o.i : 'CheckCircle2',
-      recurrenceDays: recurrence === 'custom' ? days : undefined,
-      steps: Array.isArray(o.s) ? o.s.slice(0, MAX.steps).map(s => str(s, MAX.step).trim()).filter(Boolean) : [],
-      categoryId: DEFAULT_CATEGORIES.find(c => c.id === o.k)?.id,
-      by: cleanName(str(o.p, 200)) || undefined,
-    };
+    const many = Array.isArray(o?.l) ? o.l.slice(0, MAX_TASKS) as unknown[] : [o];
+    const list = many.flatMap(x => unpack(x, o?.p) ?? []);
+    return list.length ? list : null;
   } catch {
     return null;
   }
@@ -177,12 +193,16 @@ export function sharedWhen(t: SharedTask, absolute = false): string {
 }
 
 /** Ouvre le partage du téléphone, ou copie le lien. 'cancelled' : la personne a refermé le menu */
-export async function shareTask(t: SharedTask): Promise<'shared' | 'copied' | 'cancelled' | 'error'> {
-  const url = await buildShareLink(t);
+export async function shareTasks(list: SharedTask[]): Promise<'shared' | 'copied' | 'cancelled' | 'error' | 'toolong'> {
+  const url = await buildShareLink(list);
+  if (!url) return 'toolong';
+  const line = (t: SharedTask) => (t.date ? `${t.title} (${sharedWhen(t, true)})` : t.title);
+  const text = list.length === 1 ? line(list[0])
+    : `${list.length} tâches :\n${list.slice(0, 5).map(t => `• ${line(t)}`).join('\n')}${list.length > 5 ? `\n… et ${list.length - 5} autre${list.length > 6 ? 's' : ''}` : ''}`;
   // Ordinateur : copier est plus rapide que le menu de partage du système
   if (typeof navigator.share === 'function' && window.matchMedia('(pointer: coarse)').matches) {
     try {
-      await navigator.share({ title: t.title, text: t.date ? `${t.title} (${sharedWhen(t, true)})` : t.title, url });
+      await navigator.share({ title: list.length === 1 ? list[0].title : `${list.length} tâches`, text, url });
       return 'shared';
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return 'cancelled';
@@ -199,8 +219,8 @@ export async function shareTask(t: SharedTask): Promise<'shared' | 'copied' | 'c
 // ───────── Aperçu d'une tâche reçue ─────────
 
 interface ShareState {
-  /** null : fermé ; task null : lien illisible */
-  incoming: { task: SharedTask | null; link: string; pasted: boolean } | null;
+  /** null : fermé ; tasks null : lien illisible */
+  incoming: { tasks: SharedTask[] | null; link: string; pasted: boolean } | null;
   /** `pasted` : collé dans l'app (sinon, lien ouvert dans le navigateur) */
   open: (text: string, pasted?: boolean) => Promise<void>;
   close: () => void;
@@ -209,7 +229,7 @@ export const useShare = create<ShareState>()(set => ({
   incoming: null,
   open: async (text, pasted = false) => {
     const code = text.match(LINK_RE)?.[1] ?? '';
-    set({ incoming: { task: await parseShareLink(text), link: `${window.location.origin}/#${HASH_KEY}=${code}`, pasted } });
+    set({ incoming: { tasks: await parseShareLink(text), link: `${window.location.origin}/#${HASH_KEY}=${code}`, pasted } });
   },
   close: () => set({ incoming: null }),
 }));

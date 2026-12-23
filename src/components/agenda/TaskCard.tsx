@@ -17,6 +17,8 @@ import { useHaptics } from '@/hooks/useHaptics';
 import { playCompletionSound } from '@/lib/audio';
 import { formatDuration, subtaskDoneCount } from '@/lib/dateUtils';
 import { SharedCalBadge, TaskNewsDot } from '@/components/common/SharedCalBadge';
+import { pickAttrs, usePick } from '@/lib/selection';
+import { PICK_RING, SelectCircle } from '@/components/common/SelectCircle';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { cardHeight as heightFor, tintedBg } from './timeline';
 import { minutesToTime, timeToMinutes } from '@/lib/dateUtils';
@@ -54,6 +56,9 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
 
   const { vibrateSuccess } = useHaptics();
   const [completing, setCompleting] = useState(false);
+  // Sélection multiple : le rond « fait » laisse sa place au rond de sélection
+  const pick = usePick(task, date);
+  const dim = pick === 'no' ? 0.4 : 1;
   const freeze = useContext(FreezeLayout);
 
   const isCompleted =
@@ -114,6 +119,7 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
         animate={{ opacity: 1 }}
         className="relative z-[1] flex items-center gap-2 px-2 py-1 select-none"
         onClick={() => onDetailOpen(task)}
+        {...pickAttrs(task, date)}
         {...(startMin !== null ? { 'data-tl-start': startMin, 'data-tl-end': startMin, 'data-tl-kind': 'line' } : {})}
       >
         <div className="w-[38px] flex-shrink-0 text-right">
@@ -130,7 +136,7 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
         </div>
         <div
           className="flex flex-1 items-center gap-2 rounded-xl px-3 py-2 min-w-0 cursor-pointer"
-          style={{ backgroundColor: `${task.color}18`, border: `1px solid ${task.color}40` }}
+          style={{ backgroundColor: `${task.color}18`, border: `1px solid ${task.color}40`, boxShadow: pick === true ? PICK_RING : undefined }}
         >
           <div className="flex-1 min-w-0">
             {task.sharedCal && <TaskNewsDot task={task} className="float-right mt-1" />}
@@ -141,7 +147,7 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
               {collapsedLabel ?? `Finie en avance · fin prévue ${doneEarlyPlannedEnd}`}
             </p>
           </div>
-          <button
+          {pick !== null ? <SelectCircle state={pick} size={20} /> : <button
             type="button"
             onClick={handleComplete}
             className="tap44 -mr-2 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full"
@@ -150,7 +156,7 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
             <div className="flex h-5 w-5 items-center justify-center rounded-full" style={{ backgroundColor: task.color }}>
               <Check size={12} color={onColor(task.color)} strokeWidth={3} />
             </div>
-          </button>
+          </button>}
         </div>
       </motion.div>
     );
@@ -165,8 +171,9 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
         key="minimal" // élément distinct de la vue complète : sinon son décalage d'entrée (x) restait figé
         layout={!freeze}
         className={`flex items-center gap-3 px-3 select-none ${isCurrent ? 'py-1.5' : 'py-0.5'}`}
-        style={{ opacity: isCompleted ? 0.58 : isPast ? 0.65 : 1 }}
+        style={{ opacity: dim * (pick === true ? 1 : isCompleted ? 0.58 : isPast ? 0.65 : 1) }}
         onClick={() => onDetailOpen(task)}
+        {...pickAttrs(task, date)}
         data-current={isCurrent ? '1' : undefined}
       >
         <div className="w-11 flex-shrink-0 text-right">
@@ -181,7 +188,7 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
             backgroundColor: isCurrent ? `${task.color}24` : 'var(--bg-secondary)',
             borderLeft: `${isCurrent ? 4 : 3}px solid ${task.color}`,
             minHeight: isCurrent ? 64 : 44,
-            boxShadow: isCurrent ? `0 0 0 1px ${task.color}55` : undefined,
+            boxShadow: pick === true ? PICK_RING : isCurrent ? `0 0 0 1px ${task.color}55` : undefined,
           }}
         >
           <DynamicIcon name={task.icon} size={isCurrent ? 19 : 15} color={task.color} />
@@ -200,7 +207,7 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
               <span className="block text-xs font-semibold" style={{ color: 'var(--accent-ink)' }}>En cours · jusqu'à {endLabel}</span>
             )}
           </span>
-          <button
+          {pick !== null ? <SelectCircle state={pick} size={isCurrent ? 24 : 20} /> : <button
             type="button"
             onClick={handleComplete}
             className="tap44 flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full"
@@ -212,7 +219,7 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
             >
               {isCompleted && <Check size={11} color={onColor(task.color)} strokeWidth={3} />}
             </div>
-          </button>
+          </button>}
         </div>
       </motion.div>
     );
@@ -230,6 +237,7 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
       onClick={() => onDetailOpen(task)}
       style={{ minHeight: `${cardHeight + 8}px` }}
       {...tl}
+      {...pickAttrs(task, date)}
     >
       {/* Colonne horaire à gauche, alignée sur le centre de la bulle */}
       <div className="flex h-9 w-[38px] flex-shrink-0 items-center justify-end">
@@ -254,8 +262,9 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
         style={{
           backgroundColor: 'var(--bg-secondary)',
           border: isICS ? `1.5px dashed ${task.color}70` : '1px solid var(--border-subtle)',
+          boxShadow: pick === true ? PICK_RING : undefined,
         }}
-        animate={{ opacity: fade }}
+        animate={{ opacity: pick === true ? 1 : fade * dim }}
         whileTap={{ scale: 0.985 }}
       >
         <div className="flex flex-1 flex-col gap-0.5 overflow-hidden">
@@ -333,7 +342,7 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
         </div>
 
         {/* Cercle de complétion tactile ≥ 44px (pas pour un événement importé : lecture seule) */}
-        {<motion.button
+        {pick !== null ? <SelectCircle state={pick} /> : <motion.button
           type="button"
           onPointerDown={(e) => e.stopPropagation()}
           onTouchStart={(e) => e.stopPropagation()}

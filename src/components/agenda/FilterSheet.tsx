@@ -5,9 +5,10 @@ import { useEffect, useState } from 'react';
 import type { TaskCategory } from '@/types';
 import { IconPicker } from '@/components/task/IconPicker';
 import { PALETTE } from '@/lib/palette';
-import { Check, ChevronRight, Pencil, Plus, Trash2, Users } from 'lucide-react';
+import { Check, ChevronRight, ListChecks, Pencil, Plus, Trash2, Users } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
+import { useSelection } from '@/lib/selection';
 import { calFilterId, NO_CATEGORY } from '@/lib/categories';
 import { membersOf, metaOf, openSharedSheet, useShared } from '@/lib/shared';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
@@ -92,6 +93,17 @@ export function FilterSheet({ open, onClose }: { open: boolean; onClose: () => v
       </div>
     }>
       <div className="space-y-1.5 px-5 pb-10 pt-1">
+        {/* L'appui long ne se devine pas : la sélection s'ouvre aussi d'ici, une fois le filtre choisi */}
+        {!manage && (
+          <button type="button" onClick={() => { useSelection.getState().start(); onClose(); }}
+            className="mb-2 flex min-h-[50px] w-full items-center gap-3 rounded-2xl px-3 text-left" style={{ backgroundColor: `${accent}26` }}>
+            <span className="flex h-8 w-8 items-center justify-center"><ListChecks size={18} style={{ color: 'var(--accent-ink)' }} /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-semibold" style={{ color: 'var(--accent-ink)' }}>Sélectionner des tâches</span>
+              <span className="block text-xs" style={{ color: 'var(--text-secondary)' }}>Ou appui long sur une tâche de l'agenda</span>
+            </span>
+          </button>
+        )}
         <SharedList filter={filter} toggle={toggle} />
         <h3 className="px-1 pb-0.5 pt-3 text-sm font-semibold" style={{ color: 'var(--text-secondary)' }}>Catégories</h3>
         {rows.map(c => {

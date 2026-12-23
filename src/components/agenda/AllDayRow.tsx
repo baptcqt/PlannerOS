@@ -9,6 +9,8 @@ import { useHaptics } from '@/hooks/useHaptics';
 import { playCompletionSound } from '@/lib/audio';
 import { SharedByBadge } from '@/components/common/SharedByBadge';
 import { SharedCalBadge, TaskNewsDot } from '@/components/common/SharedCalBadge';
+import { pickAttrs, usePick } from '@/lib/selection';
+import { PICK_RING, SelectCircle } from '@/components/common/SelectCircle';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { setOverride } from '@/lib/prefs';
 
@@ -18,12 +20,14 @@ export function AllDayRow({ task, date, onOpen }: { task: TaskItem; date: string
   const { vibrateSuccess, vibrateLight } = useHaptics();
   const done = task.recurrence !== 'none' ? (task.completedDates ?? []).includes(date) : task.completed;
   const ics = task.source === 'calendar_ics';
+  const pick = usePick(task, date);
   return (
-    <motion.div whileTap={{ scale: 0.98 }} onClick={() => onOpen(task)}
+    <motion.div whileTap={{ scale: 0.98 }} onClick={() => onOpen(task)} {...pickAttrs(task, date)}
       className="relative flex min-h-[44px] cursor-pointer select-none items-center gap-2.5 rounded-xl py-1.5 pl-3 pr-1"
       style={{
         backgroundColor: 'var(--bg-secondary)',
-        boxShadow: `inset 3px 0 0 ${task.color}`,
+        boxShadow: pick === true ? PICK_RING : `inset 3px 0 0 ${task.color}`,
+        opacity: pick === 'no' ? 0.4 : 1,
         border: ics ? `1.5px dashed ${task.color}70` : '1px solid var(--border-subtle)',
       }}>
       <DynamicIcon name={task.icon} size={16} color={task.color} />
@@ -34,7 +38,7 @@ export function AllDayRow({ task, date, onOpen }: { task: TaskItem; date: string
       {task.sharedCal && <TaskNewsDot task={task} />}
       {task.sharedCal && <SharedCalBadge task={task} date={date} done={done} />}
       {task.sharedBy && <SharedByBadge name={task.sharedBy} />}
-      <button type="button" aria-label={done ? 'Marquer comme non terminée' : 'Marquer comme terminée'}
+      {pick !== null ? <SelectCircle state={pick} size={22} /> : <button type="button" aria-label={done ? 'Marquer comme non terminée' : 'Marquer comme terminée'}
         onClick={e => {
           e.stopPropagation();
           if (ics) setOverride(task.id, { done: !task.completed });
@@ -46,7 +50,7 @@ export function AllDayRow({ task, date, onOpen }: { task: TaskItem; date: string
           style={{ borderColor: task.color, backgroundColor: done ? task.color : 'transparent' }}>
           {done && <Check size={12} color={onColor(task.color)} strokeWidth={3} />}
         </span>
-      </button>
+      </button>}
     </motion.div>
   );
 }
