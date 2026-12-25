@@ -9,6 +9,7 @@ import { guessCategory, selectCategories, selectMovements, selectPlan, useBudget
 import { selectAccounts } from '@/budget/accounts';
 import { BANKS } from '@/budget/banks';
 import { euro } from '@/budget/format';
+import { isSolo } from '@/budget/types';
 import type { Category, MonthPlan } from '@/budget/types';
 import type { TaskItem } from '@/types';
 import { generateId, toLocalDateStr } from '@/lib/dateUtils';
@@ -40,7 +41,7 @@ export function ImportScreen({ onStatus }: { onStatus: (msg: string) => void }) 
   const fileRef = useRef<HTMLInputElement>(null);
 
   const taskCats = useMemo(() => settings.categories ?? [], [settings.categories]);
-  const budgetCats = useMemo(() => selectCategories(items).filter(c => !c.hidden), [items]);
+  const budgetCats = useMemo(() => selectCategories(items).filter(c => !c.hidden && !isSolo(c.id)), [items]);
   const accounts = useMemo(() => selectAccounts(items), [items]);
   const accountName = (a: { name: string; bank?: string | null }) => a.name || BANKS.find(b => b.id === a.bank)?.name || '';
   const value = text[kind];
@@ -134,6 +135,8 @@ export function ImportScreen({ onStatus }: { onStatus: (msg: string) => void }) 
         let cat = catId(r.category, k);
         let sub = r.subcategory ?? null;
         if (!cat && !r.category) { const g = guessCategory(store.items, r.title); if (g) { cat = g[0]; sub = sub ?? g[1]; } }
+        const solo = k === 'expense' ? selectPlan(store.items, r.date.slice(0, 7))?.solo : undefined;
+        if (solo) { cat = solo; sub = null; }
         const acc = r.account ? accounts.find(a => norm(accountName(a)) === norm(r.account!) || norm(a.name).includes(norm(r.account!))) : undefined;
         const m = store.saveMovement({
           type: k, amount: Math.abs(r.amount), date: r.date, categoryId: cat, subcategory: sub, title: r.title,
@@ -149,8 +152,10 @@ export function ImportScreen({ onStatus }: { onStatus: (msg: string) => void }) 
     // Budget du mois : remplace celui du mois (l'ancien revient avec Annuler)
     const p = planRes.plan;
     const firstIncome = budgetCats.find(c => c.kind === 'income')?.id ?? 'autre-r';
+    // L'import donne des budgets par catégorie : le mois repasse avec catégories
+    const { solo: _solo, kept: _kept, ...old } = oldPlan ?? ({} as Partial<MonthPlan>);
     const plan: MonthPlan = {
-      ...(oldPlan ?? {}),
+      ...old,
       month: planMonth, startDate: oldPlan?.startDate ?? `${planMonth}-01`,
       startBalance: p.balance ?? oldPlan?.startBalance ?? 0,
       cardOutstanding: oldPlan?.cardOutstanding ?? {},

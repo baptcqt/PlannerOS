@@ -6,10 +6,10 @@ import { format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
-import { guessCategory, selectCategories, selectOpenAdvances, useBudgetStore } from '@/budget/useBudgetStore';
+import { guessCategory, selectCategories, selectPlan, selectOpenAdvances, useBudgetStore } from '@/budget/useBudgetStore';
 import { accountOf, defaultAccount, selectAccounts } from '@/budget/accounts';
 import { AccountLogo } from './parts';
-import type { Movement, MovementType } from '@/budget/types';
+import { isSolo, type Movement, type MovementType } from '@/budget/types';
 import { iconFor } from '@/budget/icons';
 import { euro, parseAmount } from '@/budget/format';
 import { toLocalDateStr } from '@/lib/dateUtils';
@@ -36,7 +36,7 @@ export function MovementSheet() {
   // Une catégorie ou un compte masqué reste proposé pour l'opération qu'on modifie (sinon impossible d'enregistrer)
   const allAccounts = useMemo(() => selectAccounts(items), [items]);
   const ownAccount = editing ? accountOf(editing, allAccounts) : null;
-  const categories = useMemo(() => selectCategories(items).filter(c => !c.hidden || c.id === editing?.categoryId), [items, editing]);
+  const categories = useMemo(() => selectCategories(items).filter(c => (!c.hidden && !isSolo(c.id)) || c.id === editing?.categoryId), [items, editing]);
   const accounts = useMemo(() => allAccounts.filter(a => !a.hidden || a.id === ownAccount || a.id === editing?.toAccountId), [allAccounts, ownAccount, editing]);
   const openAdvances = useMemo(() => selectOpenAdvances(items, editor?.movement?.id), [items, editor]);
   const [confirmDel, setConfirmDel] = useState(false);
@@ -93,7 +93,10 @@ export function MovementSheet() {
     }
   }, [title, type, touchedCat, items, categories]);
 
-  const category = categories.find(c => c.id === categoryId && c.kind === (type === 'income' ? 'income' : 'expense')) ?? null;
+  // Mois sans catégories : toute dépense va dans l'unique catégorie (une ancienne dépense garde la sienne)
+  const soloId = type === 'expense' ? selectPlan(items, date.slice(0, 7))?.solo : undefined;
+  const solo = useMemo(() => (soloId ? selectCategories(items).find(c => c.id === soloId) ?? null : null), [items, soloId]);
+  const category = solo ? categories.find(c => c.id === editing?.categoryId && c.kind === 'expense') ?? solo : categories.find(c => c.id === categoryId && c.kind === (type === 'income' ? 'income' : 'expense')) ?? null;
   const index = TYPES.findIndex(t => t.id === type);
   const goType = (t: MovementType) => {
     if (t === type) return;
@@ -112,7 +115,7 @@ export function MovementSheet() {
     const before = editing;
     const saved = saveMovement({
       id: editing?.id, createdAt: editing?.createdAt, type, amount: value, date,
-      categoryId: type === 'transfer' ? null : category!.id, subcategory: type === 'transfer' ? null : sub,
+      categoryId: type === 'transfer' ? null : category!.id, subcategory: type === 'transfer' ? null : solo ? editing?.subcategory ?? null : sub,
       title: title.trim() || undefined, accountId, toAccountId: type === 'transfer' ? toAccountId : null,
       cardId: type === 'expense' && accounts.find(a => a.id === accountId)?.kind === 'card' ? accountId : null,
       fixed: type !== 'transfer' && fixed, advance: type === 'expense' && advance,
@@ -120,7 +123,7 @@ export function MovementSheet() {
       reimburses: type === 'income' && reimburses ? reimburses : undefined,
       source: editing?.source ?? 'manual',
     });
-    if (title.trim() && category) rememberMerchant(title, category.id, sub);
+    if (title.trim() && category && !isSolo(category.id)) rememberMerchant(title, category.id, sub);
     useUndo.getState().show(`${before ? 'Modifié' : 'Ajouté'} · ${title.trim() || (type === 'transfer' ? 'Virement' : category?.name ?? '')} · ${euro(value)}`,
       () => (before ? saveMovement(before) : deleteMovement(saved.id)));
     close();
@@ -169,7 +172,7 @@ export function MovementSheet() {
             style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
 
           {/* Catégorie */}
-          {t !== 'transfer' ? (
+          {t === 'expense' && solo ? null : t !== 'transfer' ? (
             <div className="@container">
               <p className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--text-secondary)' }}>Catégorie</p>
               <div className="grid grid-cols-4 gap-x-2 gap-y-3 @[34rem]:grid-cols-6">

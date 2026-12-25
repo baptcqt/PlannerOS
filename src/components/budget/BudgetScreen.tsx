@@ -10,6 +10,8 @@ import { useBudgetStore } from '@/budget/useBudgetStore';
 import { useBudgetData } from '@/budget/useBudgetData';
 import { useHaptics } from '@/hooks/useHaptics';
 import { PlanWizard } from './PlanWizard';
+import { MonthEndSheet } from './MonthEndSheet';
+import { selectPreviousPlan } from '@/budget/useBudgetStore';
 import { SwipePages } from './SwipePages';
 import { BudgetView } from './BudgetView';
 import { AccountsView } from './AccountsView';
@@ -33,6 +35,9 @@ export function BudgetScreen() {
   const [view, setView] = useState(() => { try { return Math.min(2, Math.max(0, Number(localStorage.getItem(VIEW_KEY) ?? 0))); } catch { return 0; } });
   const [wizard, setWizard] = useState<number | null>(null);
   const data = useBudgetData(month);
+  // Nouveau mois : bilan du précédent, puis conserver son budget ou le modifier
+  const [monthEnd, setMonthEnd] = useState(false);
+  const ended = month === thisMonth && !data.plan ? selectPreviousPlan(data.items, month) : null;
 
   // Synchro automatique : à l'ouverture, puis peu après chaque modification
   useEffect(() => { if (syncCode) void sync(syncCode); }, [syncCode, sync]);
@@ -48,7 +53,7 @@ export function BudgetScreen() {
     const k = `planneros:budget-wizard:${thisMonth}`;
     try { if (localStorage.getItem(k)) return; } catch { return; }
     // Le repère « déjà proposé » n'est posé qu'à l'ouverture réelle (sinon un effet annulé l'empêchait de s'ouvrir)
-    const t = setTimeout(() => { try { localStorage.setItem(k, '1'); } catch { /* */ } setWizard(0); }, 500);
+    const t = setTimeout(() => { try { localStorage.setItem(k, '1'); } catch { /* */ } if (ended) setMonthEnd(true); else setWizard(0); }, 500);
     return () => clearTimeout(t);
   }, [month, thisMonth, data.plan]);
 
@@ -90,7 +95,7 @@ export function BudgetScreen() {
       </div>
 
       <SwipePages index={view} onChange={go}>
-        <BudgetView data={data} month={month} accent={accent} onPlan={(step = 0) => setWizard(step)} />
+        <BudgetView data={data} month={month} accent={accent} onPlan={(step = 0) => (ended && !step ? setMonthEnd(true) : setWizard(step))} />
         <AccountsView data={data} accent={accent} />
         <TransactionsView data={data} month={month} accent={accent} />
       </SwipePages>
@@ -117,6 +122,7 @@ export function BudgetScreen() {
           </div>
         </div>
       </BottomSheet>
+      <MonthEndSheet open={monthEnd && !!ended} prev={ended} month={month} data={data} onClose={() => setMonthEnd(false)} onEdit={() => { setMonthEnd(false); setWizard(0); }} />
       <PlanWizard month={month} open={wizard != null} initialStep={wizard ?? 0} onClose={() => setWizard(null)} />
     </div>
   );
