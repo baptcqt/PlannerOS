@@ -224,7 +224,7 @@ export function App() {
       className="fixed top-0 left-0 right-0 w-full mx-auto max-w-md overflow-hidden flex flex-col rail:left-[88px] rail:w-auto"
       style={{ backgroundColor: 'var(--bg-app)', height: '100%' }}
     >
-      <main className="flex-1 h-full overflow-hidden">
+      <main className="min-h-0 flex-1 overflow-hidden" style={{ marginBottom: 'var(--kb-page, 0px)' }}>
         {activeTab === 'inbox' && <InboxScreen />}
         {activeTab === 'agenda' && <AgendaScreen />}
         <Suspense fallback={null}>

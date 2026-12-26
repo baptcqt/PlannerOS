@@ -1,13 +1,14 @@
 // Feuille qui monte du bas, même allure que la feuille de l'Agenda (coins arrondis, poignée).
 // Se ferme en glissant la poignée vers le bas, ou en touchant le fond.
-import { useEffect, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useDragControls } from 'framer-motion';
 
 /** Deux hauteurs de feuille pour toute l'app : grande (contenu riche) et compacte (question, petit choix).
  *  Toujours la même hauteur à l'ouverture ; jamais sous la barre d'état. */
 export const SHEET_LARGE = 'min(92dvh, calc(100dvh - env(safe-area-inset-top) - 24px))';
-export const SHEET_COMPACT = '60dvh';
+/** (clavier ouvert, la petite feuille grandit juste assez pour garder son contenu visible) */
+export const SHEET_COMPACT = `max(60dvh, min(${SHEET_LARGE}, calc(var(--kb, 0px) + 300px)))`;
 
 export function BottomSheet({ open, onClose, children, header, size = 'large', z = 50, scroll = true }: {
   open: boolean; onClose: () => void; children: ReactNode; z?: number;
@@ -20,7 +21,6 @@ export function BottomSheet({ open, onClose, children, header, size = 'large', z
 }) {
   const controls = useDragControls();
   const height = size === 'compact' ? SHEET_COMPACT : SHEET_LARGE;
-  const kb = useKeyboardInset(open);
   // Rendu à la racine de la page : rien (défilement, barre d'onglets) ne peut la couper
   return createPortal(
     <AnimatePresence>
@@ -40,10 +40,8 @@ export function BottomSheet({ open, onClose, children, header, size = 'large', z
             className="fixed bottom-0 left-0 right-0 mx-auto max-w-[var(--sheet-w)] flex flex-col overflow-hidden rounded-t-[28px]"
             style={{
               backgroundColor: 'var(--bg-card)', zIndex: z + 1,
-              // Clavier ouvert : la feuille se pose juste au-dessus et rétrécit (sans pousser la page vers le haut)
-              bottom: kb ? kb.inset : 0,
-              maxHeight: kb ? `min(${height}, ${kb.height - 8}px)` : height,
-              height: kb ? `min(${height}, ${kb.height - 8}px)` : height,
+              // Clavier ouvert : la feuille ne bouge pas (poignée et boutons restent là), seul son bas laisse la place. Voir lib/keyboard.ts
+              height, paddingBottom: 'var(--kb, 0px)',
             }}
             role="dialog"
           >
@@ -65,39 +63,4 @@ export function BottomSheet({ open, onClose, children, header, size = 'large', z
     </AnimatePresence>,
     document.body,
   );
-}
-
-/** Hauteur du clavier iOS/Android ouvert (null s'il est fermé) */
-function useKeyboardInset(active: boolean) {
-  const [kb, setKb] = useState<{ inset: number; height: number } | null>(null);
-  useEffect(() => {
-    const vv = window.visualViewport;
-    if (!active || !vv) return;
-    let wasOpen = false;
-    const update = () => {
-      const inset = window.innerHeight - vv.height - vv.offsetTop;
-      if (inset > 80 || (vv.offsetTop > 0 && window.innerHeight - vv.height > 80)) {
-        // iOS fait défiler toute la page pour montrer le champ : on l'en empêche, la feuille s'adapte
-        if (vv.offsetTop > 0 || window.scrollY > 0) window.scrollTo(0, 0);
-        setKb({ inset: Math.max(0, window.innerHeight - vv.height), height: vv.height });
-        if (!wasOpen) {
-          wasOpen = true;
-          // Amène le champ au milieu de la zone qui défile dans la feuille (sans toucher à la page)
-          setTimeout(() => {
-            const el = document.activeElement as HTMLElement | null;
-            let box = el?.parentElement ?? null;
-            while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
-            if (el && box) {
-              const r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
-              box.scrollBy({ top: r.top - b.top - b.height / 2 + r.height / 2, behavior: 'smooth' });
-            }
-          }, 80);
-        }
-      } else { wasOpen = false; setKb(null); }
-    };
-    vv.addEventListener('resize', update);
-    vv.addEventListener('scroll', update);
-    return () => { vv.removeEventListener('resize', update); vv.removeEventListener('scroll', update); setKb(null); };
-  }, [active]);
-  return kb;
 }

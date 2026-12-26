@@ -276,7 +276,7 @@ export function RescheduleScreen({ onClose }: { onClose: () => void }) {
     for (const task of pendingTasks) {
       const { date, startTime } = findNextSlot(tasks, planned, task.durationMinutes);
       await rescheduleTask(task.id, date, startTime);
-      planned.push({ ...task, date, startTime, recurrence: 'none' });
+      planned.push({ ...task, date, startTime, recurrence: 'none', recurrenceEnd: undefined });
     }
     onClose();
   };

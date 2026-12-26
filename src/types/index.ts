@@ -8,6 +8,8 @@ export type SoundPreset = 'pop' | 'chime' | 'bell' | 'none';
 export type AppIconTheme = 'day' | 'night' | 'nature' | 'alpha' | 'beta' | 'gamma';
 
 export interface SubTask {
+  /** Copie dans la file : étape d'origine */
+  fromId?: string;
   id: string;
   title: string;
   completed: boolean;
@@ -55,6 +57,9 @@ export interface TaskItem {
   id: string;
   title: string;
   notes?: string;
+  /** Lieu (texte libre, s'ouvre dans Plans) et lien web */
+  location?: string;
+  link?: string;
   date: string | null; // YYYY-MM-DD ou null si dans la Boîte
   startTime: string | null; // HH:mm ou null
   durationMinutes: number;
@@ -78,6 +83,8 @@ export interface TaskItem {
   recurrence: TaskRecurrence;
   /** Jours choisis pour la récurrence 'custom' (0 = dimanche … 6 = samedi) */
   recurrenceDays?: number[];
+  /** Dernier jour de la répétition, inclus ; absent = sans fin. (Le premier jour est `date`.) */
+  recurrenceEnd?: string;
   alerts: number[]; // minutes avant (0 = au début)
   energyLevel: EnergyLevel;
   subtasks: SubTask[];
@@ -97,6 +104,8 @@ export interface TaskItem {
   templateId?: string;
   /** Liste de la file créée depuis cette tâche de l'agenda (« Ajouter à la file ») */
   fromTaskId?: string;
+  /** Jour de l'agenda à cocher quand cette copie est finie (tâche qui se répète) */
+  fromDate?: string;
   /** Reçue par un lien de partage : empreinte du contenu (évite de l'ajouter deux fois) */
   sharedKey?: string;
   /** Nom donné par la personne qui l'a partagée */
@@ -164,6 +173,8 @@ export interface AppSettings {
   smartIconsEnabled: boolean;
   smartSuggestionsEnabled: boolean;
   aiAssistantVisible: boolean;
+  /** iPhone : garder la barre d'onglets en bas (absent : molette du bouton + seulement) */
+  tabBar?: boolean;
   rescheduleReminderTime: string | null;
   includeRecurringInReschedule: boolean;
   includeAllDayInReschedule: boolean;
@@ -178,8 +189,10 @@ export interface AppSettings {
   syncCode: string | null; // code secret partagé entre les appareils synchronisés
   /** Catégories de tâches (par défaut + créées par l'utilisateur) */
   categories: TaskCategory[];
-  /** Filtre de l'agenda : ids de catégories affichées ('none' = sans catégorie) ; vide = tout */
+  /** Ancien filtre (ids affichés), converti en `agendaHidden` à l'ouverture */
   agendaFilter: string[];
+  /** Calendriers décochés : ids de catégories ('none' = sans), `cal:` partagés, `feed:` abonnements */
+  agendaHidden: string[];
   /** Points du calendrier : compter aussi les tâches de tous les jours (désactivé par défaut) */
   dotsRoutines?: boolean;
   /** Modèles de tâches */
@@ -216,6 +229,8 @@ export interface TaskDraft {
   id?: string; // si édition
   title: string;
   notes: string;
+  location?: string;
+  link?: string;
   date: string | null;
   startTime: string | null;
   durationMinutes: number;
@@ -224,6 +239,7 @@ export interface TaskDraft {
   icon: string;
   recurrence: TaskRecurrence;
   recurrenceDays?: number[];
+  recurrenceEnd?: string;
   alerts: number[];
   energyLevel: EnergyLevel;
   subtasks: SubTask[];

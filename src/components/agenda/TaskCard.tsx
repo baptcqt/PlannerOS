@@ -135,6 +135,7 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
           </div>
         </div>
         <div
+          data-slide
           className="flex flex-1 items-center gap-2 rounded-xl px-3 py-2 min-w-0 cursor-pointer"
           style={{ backgroundColor: `${task.color}18`, border: `1px solid ${task.color}40`, boxShadow: pick === true ? PICK_RING : undefined }}
         >
@@ -183,6 +184,7 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
           </span>
         </div>
         <div
+          data-slide
           className={`flex flex-1 items-center rounded-xl min-w-0 cursor-pointer ${isCurrent ? 'gap-3 pl-3.5 pr-1.5' : 'gap-2.5 pl-3 pr-1'}`}
           style={{
             backgroundColor: isCurrent ? `${task.color}24` : 'var(--bg-secondary)',
@@ -258,6 +260,7 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
 
       {/* Contenu principal de la tâche */}
       <motion.div
+        data-slide
         className="flex min-w-0 flex-1 items-center gap-1 rounded-2xl py-2 pl-3 pr-1 cursor-pointer"
         style={{
           backgroundColor: 'var(--bg-secondary)',

@@ -1,4 +1,5 @@
 // Écran Paramètres complet – reproduction fidèle iOS + toutes fonctions PRO débloquées
+import { takeSettingsPage } from '@/lib/settingsPage';
 import { onColor } from '@/lib/contrast';
 import { DisplayNameField } from './DisplayNameField';
 import { TemplatesManager } from '@/components/inbox/TemplatesManager';
@@ -148,7 +149,7 @@ export function SettingsScreen() {
   );
 
   const { vibrateLight, vibrateSuccess, vibrateError } = useHaptics();
-  const [subPage, setSubPage] = useState<SubPage>(null);
+  const [subPage, setSubPage] = useState<SubPage>(() => takeSettingsPage() ?? null);
   const [budgetSheet, setBudgetSheet] = useState<BudgetSettingsWhich>(null);
   const { budgetSyncing, budgetSyncError } = useBudgetStore(useShallow(s => ({ budgetSyncing: s.syncing, budgetSyncError: s.syncError })));
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -663,6 +664,15 @@ export function SettingsScreen() {
               <div className="flex-1 overflow-y-auto px-4 pb-32 space-y-5">
                 {/* Aperçu interactif en direct */}
                 <PresentationPreview settings={settings} />
+
+                {/* iPhone : la molette du bouton + remplace la barre d'onglets, sauf si on préfère la garder */}
+                <div className="flex items-center justify-between gap-3 rounded-2xl p-4 rail:hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>Barre d'onglets en bas</span>
+                    <span className="block text-xs" style={{ color: 'var(--text-secondary)' }}>Sans elle, reste appuyé sur + pour changer d'onglet</span>
+                  </span>
+                  <Toggle checked={!!settings.tabBar} onChange={v => void updateSettings({ tabBar: v })} accentColor={settings.accentColor} />
+                </div>
 
                 {/* Couleur d'accentuation */}
                 <div className="rounded-2xl p-4 space-y-3" style={{ backgroundColor: 'var(--bg-card)' }}>
@@ -1281,7 +1291,7 @@ export function SettingsScreen() {
                     Crée un Raccourci Apple « Ajouter à PlannerOS » avec l'action « Ouvrir l'URL » vers ce lien pour ajouter des tâches à la voix via Siri :
                   </p>
                   <div
-                    className="rounded-xl p-3 text-xs break-all font-mono"
+                    className="select-text rounded-xl p-3 text-xs break-all font-mono"
                     style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
                   >
                     {shortcutUrlExample}

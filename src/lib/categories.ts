@@ -1,6 +1,6 @@
 // Catégories (labels) des tâches : celles par défaut et celles créées pour un projet.
 // Une catégorie donne la couleur et l'icône par défaut d'une tâche, et sert au filtre de l'agenda.
-import type { TaskCategory, TaskItem } from '@/types';
+import type { AppSettings, TaskCategory, TaskItem } from '@/types';
 
 export const DEFAULT_CATEGORIES: TaskCategory[] = [
   { id: 'travail', name: 'Travail', color: '#3B82F6', icon: 'Briefcase', builtin: true },
@@ -19,12 +19,23 @@ export const NO_CATEGORY = 'none';
 
 /** Valeur du filtre pour un calendrier partagé */
 export const calFilterId = (cal: string) => `cal:${cal}`;
+/** … pour un abonnement (Google, iCloud) */
+export const feedFilterId = (feed: string) => `feed:${feed}`;
 
-/** La tâche passe-t-elle le filtre de l'agenda (liste vide = tout afficher) ? */
-export function passesFilter(task: TaskItem, filter: string[] | undefined): boolean {
-  if (!filter?.length) return true;
-  if (task.sharedCal) return filter.includes(calFilterId(task.sharedCal));
-  return filter.includes(task.categoryId ?? NO_CATEGORY);
+/** La tâche est-elle affichée (`hidden` : calendriers décochés ; vide = tout) ? */
+export function isShown(task: TaskItem, hidden: string[] | undefined): boolean {
+  if (!hidden?.length) return true;
+  if (task.sharedCal) return !hidden.includes(calFilterId(task.sharedCal));
+  if (task.source === 'calendar_ics' && task.feedId) {
+    return !hidden.includes(feedFilterId(task.feedId)) && !(task.categoryId && hidden.includes(task.categoryId));
+  }
+  return !hidden.includes(task.categoryId ?? NO_CATEGORY);
+}
+
+/** Ancien réglage (liste de ce qui est affiché) → calendriers décochés */
+export function hiddenFromFilter(s: AppSettings): string[] {
+  const all = [...(s.categories ?? []).map(c => c.id), NO_CATEGORY, ...s.sharedCalendars.map(c => calFilterId(c.id)), ...(s.calendarFeeds ?? []).map(f => feedFilterId(f.id))];
+  return all.filter(id => !s.agendaFilter.includes(id));
 }
 
 /** Catégorie des séances de sport (celle par défaut, même renommée ; sinon une catégorie nommée « Sport ») */

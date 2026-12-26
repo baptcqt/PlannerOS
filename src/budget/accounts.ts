@@ -260,7 +260,7 @@ export function projectAccount(a: Account, accounts: Account[], ledger: Ledger, 
     const ds = `${month}-${String(day).padStart(2, '0')}`;
     // Les prévus en retard (« c'est passé ? ») comptent aujourd'hui
     for (const l of lines) if ((l.date < today ? today : l.date) === ds) bal += l.amount;
-    if (spends) bal -= ds === today ? Math.max(res!.leftToday, 0) : res!.dailyBudget;
+    if (spends) bal -= ds === today ? Math.max(res!.leftToday, 0) : res!.nextDaily;
     const v = r2(bal);
     points.push({ date: ds, value: v });
     if (!low || v < low.amount) low = { date: ds, amount: v };

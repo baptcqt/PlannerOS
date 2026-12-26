@@ -208,11 +208,14 @@ export function SportScreen() {
   const weekStart = mondayOf(addWeeks(new Date(), weekOffset));
   const dates = weekDates(weekStart);
   const dKey = dates.join();
-  const states = useMemo(() => dayStates(plan, units, dates, today), [plan, units, dKey, today]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Bandeau : la semaine d'avant et celle d'après sont prêtes, on les voit en faisant glisser
+  const stripWeeks = [-1, 0, 1].map(w => weekDates(addWeeks(weekStart, w)));
+  const stripDates = stripWeeks.flat();
+  const states = useMemo(() => dayStates(plan, units, stripDates, today), [plan, units, dKey, today]); // eslint-disable-line react-hooks/exhaustive-deps
   // Jours de séance faite qui ne couvre aucune séance prévue (ni ce jour-là, ni en rattrapage) : rond pâle
   const extraDays = useMemo(() => {
     const covering = new Set([...assignWorkouts(plan, units).byPlanned.values()].map(workoutDate));
-    return Object.fromEntries(dates.filter(d => states[d] === 'done' && !covering.has(d)).map(d => [d, true]));
+    return Object.fromEntries(stripDates.filter(d => states[d] === 'done' && !covering.has(d)).map(d => [d, true]));
   }, [plan, units, states]); // eslint-disable-line react-hooks/exhaustive-deps
   const sessions = useMemo(() => weekSessions(plan, units, tasks, dates, today), [plan, units, tasks, dKey, today]); // eslint-disable-line react-hooks/exhaustive-deps
   const weekWorkouts = workouts.filter(w => dates.includes(workoutDate(w)));
@@ -220,6 +223,7 @@ export function SportScreen() {
   const sessionsDone = sessions.filter(s => s.state === 'done').length;
   const fl = useMemo(() => flame(plan, units, today), [plan, units, today]);
   // Puzzle : une pièce par jour prévu, gagnée dès qu'une séance le couvre
+  const stripPlanned = useMemo(() => Object.fromEntries(stripWeeks.flatMap(w => { const p = weekPieces(plan, units, w); return p.planned.map(d => [d, p.done.includes(d) ? 'done' : 'todo'] as const); })), [plan, units, dKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const shownPieces = useMemo(() => weekPieces(plan, units, dates), [plan, units, dKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const pieces = useMemo(() => weekPieces(plan, units, weekDates(mondayOf(new Date()))), [plan, units]);
   const { auto, question } = useMemo(() => pendingMatches(plan, units, tasks, today), [plan, units, tasks, today]);
@@ -427,7 +431,7 @@ export function SportScreen() {
           weekOffset,
           onWeekOffsetChange: o => { vibrateLight(); setWeekOffset(o); },
           states,
-          planned: Object.fromEntries(shownPieces.planned.map(d => [d, shownPieces.done.includes(d) ? 'done' : 'todo'])),
+          planned: stripPlanned,
           extra: extraDays,
           onPress: () => { vibrateLight(); setPlanOpen(true); },
         }} />

@@ -3,15 +3,11 @@ import { EASE_OUT_CSS } from '@/lib/motion';
 import { onColor } from '@/lib/contrast';
 import { useShared } from '@/lib/shared';
 import { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, forwardRef, Fragment } from 'react';
-import { useDaySwipe } from '@/hooks/useDaySwipe';
 import { motion, AnimatePresence } from 'framer-motion';
-import {
-  format, parseISO, startOfMonth, endOfMonth, startOfWeek,
-  endOfWeek, eachDayOfInterval, isSameMonth, addMonths, subMonths, addDays
-} from 'date-fns';
+import { addDays, format, parseISO } from 'date-fns';
 import { fr, enUS } from 'date-fns/locale';
 import {
-  AlignJustify, ListFilter, Minus, ChevronRight, ChevronLeft, Hourglass,
+  AlignJustify, Minus, Hourglass,
   ArrowUpRight, X, CalendarDays, Snowflake, Flower2, Sun, Leaf, Sparkles
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
@@ -20,24 +16,30 @@ import {
   getTasksForDate, computeFreeSlots, getCyclePhase,
   timeToMinutes, minutesToTime, toLocalDateStr
 } from '@/lib/dateUtils';
-import { WeekStrip } from './WeekStrip';
+import { WeekLetters, WeekStrip } from './WeekStrip';
+import { AgendaBar } from './AgendaBar';
+import { DayPull } from './DayPull';
+import { SearchSheet } from './SearchSheet';
 import { TaskCard } from './TaskCard';
 import { FreeTimeGap } from './FreeTimeGap';
 import { OverlapGroup } from './OverlapGroup';
-import { NowRail } from './NowRail';
+import { NowRail, TAIL } from './NowRail';
 import { TaskDetailSheet } from './TaskDetailSheet';
 import { EnergyMonitor } from './EnergyMonitor';
 import type { TaskItem, DisplayDensity } from '@/types';
 import { isOverdue, replannedElsewhere } from '@/lib/reminders';
-import { passesFilter } from '@/lib/categories';
-import { FilterSheet } from './FilterSheet';
+import { isShown } from '@/lib/categories';
+import { CalendarsSheet } from './CalendarsSheet';
 import { OverflowSheet } from './OverflowSheet';
 import { AllDayRow } from './AllDayRow';
 import { useOverflow } from '@/lib/overflow';
 import { MonthCalendar } from './MonthCalendar';
 import { FreezeLayout } from './freeze';
 import { SelectionBar } from './SelectionBar';
+import { QueueSwipe } from './QueueSwipe';
 import { pickKey, selectable, usePickGestures, useSelection } from '@/lib/selection';
+import { openSettingsPage } from '@/lib/settingsPage';
+import { useQueueStore } from '@/store/useQueueStore';
 import { useHaptics } from '@/hooks/useHaptics';
 
 const ASKED_KEY = 'planneros:overflow:asked';
@@ -93,18 +95,11 @@ const CYCLE_PHASE_CONFIG = {
 function DensitySelector({
   density,
   onChange,
-  accentColor,
-  filterCount,
-  onFilter,
   calendar,
   onCalendar,
 }: {
   density: DisplayDensity;
   onChange: (d: DisplayDensity) => void;
-  accentColor: string;
-  /** Nombre de catégories filtrées (0 = tout affiché) */
-  filterCount: number;
-  onFilter: () => void;
   /** Vue calendrier (mois qui défilent) : bouton à gauche des deux vues */
   calendar: boolean;
   /** Absent sur iPhone : on y glisse la poignée de la feuille */
@@ -130,15 +125,15 @@ function DensitySelector({
         type="button"
         whileTap={{ scale: 0.88 }}
         onClick={() => { onCalendar(); setFlash(calendar ? null : 'Calendrier'); }}
-        className="tap44 flex h-10 w-10 items-center justify-center rounded-xl"
-        style={{ backgroundColor: calendar ? accentColor : 'var(--bg-secondary)' }}
+        className="tap44 flex h-11 w-11 items-center justify-center rounded-full"
+        style={{ backgroundColor: calendar ? 'var(--glass-on)' : 'var(--glass)' }}
         aria-label="Vue calendrier"
         aria-pressed={calendar}
         title="Vue calendrier"
       >
-        <CalendarDays size={16} color={calendar ? 'var(--on-accent)' : 'var(--text-secondary)'} />
+        <CalendarDays size={18} color={calendar ? 'var(--text-primary)' : 'var(--text-secondary)'} />
       </motion.button>}
-      <div className="flex items-center gap-1 rounded-xl p-1" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+      <div className="glass flex h-11 items-center rounded-full p-1">
         {options.map(({ value, label, icon: Icon }) => {
           const active = density === value;
           return (
@@ -147,42 +142,25 @@ function DensitySelector({
               type="button"
               whileTap={{ scale: 0.88 }}
               onClick={() => { onChange(value); setFlash(label); }}
-              className="tap44 flex h-8 w-8 items-center justify-center rounded-lg"
-              style={{ backgroundColor: active ? accentColor : 'transparent' }}
+              className="tap44 flex h-9 w-10 items-center justify-center rounded-full transition-colors"
+              style={{ backgroundColor: active ? 'var(--glass-on)' : 'transparent' }}
+              aria-pressed={active}
               aria-label={label}
               title={label}
             >
-              <Icon size={14} color={active ? 'var(--on-accent)' : 'var(--text-secondary)'} />
+              <Icon size={17} color={active ? 'var(--text-primary)' : 'var(--text-secondary)'} />
             </motion.button>
           );
         })}
       </div>
-      {/* Filtre par catégorie : dans son propre encart, à côté des deux vues (comme l'onglet Sport) */}
-      <motion.button
-        type="button"
-        whileTap={{ scale: 0.88 }}
-        onClick={onFilter}
-        className="tap44 flex h-10 w-10 items-center justify-center rounded-xl"
-        style={{ backgroundColor: filterCount ? accentColor : 'var(--bg-secondary)' }}
-        aria-label="Filtrer par catégorie"
-        title="Filtrer"
-      >
-        <ListFilter size={16} color={filterCount ? 'var(--on-accent)' : 'var(--text-secondary)'} />
-        {filterCount > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-xs font-bold"
-            style={{ backgroundColor: '#FFFFFF', color: 'var(--accent-ink)' }}>
-            {filterCount}
-          </span>
-        )}
-      </motion.button>
       <AnimatePresence>
         {flash && (
           <motion.div
             initial={{ opacity: 0, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
-            className="pointer-events-none absolute right-0 top-full z-20 mt-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold text-[color:var(--on-accent)] shadow-lg"
-            style={{ backgroundColor: accentColor }}
+            className="pointer-events-none absolute right-0 top-full z-20 mt-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold shadow-lg"
+            style={{ backgroundColor: 'var(--nav-pill-bg)', color: 'var(--text-primary)' }}
           >
             {flash === 'Calendrier' ? 'Vue calendrier' : flash === 'Complet' ? 'Vue complète' : 'Vue minimaliste'}
           </motion.div>
@@ -218,10 +196,11 @@ export function AgendaScreen() {
     if (task) setSelectedTask(task);
     useShared.setState({ focus: null });
   }, [focus, tasks, setSelectedDate]);
-  const [monthPickerOpen, setMonthPickerOpen] = useState(false);
-  const [pickerMonth, setPickerMonth] = useState(() => parseISO(selectedDate));
   const [overdueDismissed, setOverdueDismissed] = useState(false);
-  const [filterOpen, setFilterOpen] = useState(false);
+  const [calendarsOpen, setCalendarsOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  /** Appuis sur « aujourd'hui » : ramène aussi la semaine, le mois et l'heure, même si le jour n'a pas changé */
+  const [todayTick, setTodayTick] = useState(0);
   // La vue Simplifiée a laissé sa place au filtre : on l'affiche comme la vue complète
   const density: DisplayDensity = settings.displayDensity === 'simplified' ? 'complete' : settings.displayDensity;
   const timelineRef = useRef<HTMLDivElement>(null);
@@ -244,6 +223,8 @@ export function AgendaScreen() {
   useEffect(() => { const on = () => setVh(window.innerHeight); window.addEventListener('resize', on); return () => window.removeEventListener('resize', on); }, []);
   const calTarget = Math.round(vh * 0.47);
   const phoneOpen = calView && !rail;
+  const phoneOpenRef = useRef(phoneOpen), calTargetRef = useRef(calTarget);
+  useEffect(() => { phoneOpenRef.current = phoneOpen; calTargetRef.current = calTarget; });
   // Le calendrier est monté une fois (en tâche de fond) puis gardé : l'ouvrir ne recalcule rien
   const [calMounted, setCalMounted] = useState(calView);
   useEffect(() => {
@@ -258,6 +239,12 @@ export function AgendaScreen() {
   const freezeFor = (ms = 650) => { setFreeze(true); if (freezeT.current) window.clearTimeout(freezeT.current); freezeT.current = window.setTimeout(() => setFreeze(false), ms); };
   // (iPad seulement : sur iPhone la feuille ne change pas de taille, rien à geler — et ça éviterait un rendu de toutes les cartes)
   const toggleCal = (v: boolean) => { if (rail) freezeFor(); if (v) setCalMounted(true); setCal(v); };
+  // iPhone : jour choisi dans le mois → la feuille remonte, retour au bandeau des semaines (sur iPad, les deux restent côte à côte)
+  const pickDay = useCallback((d: string) => {
+    setSelectedDate(d);
+    setCalView(false);
+    try { localStorage.setItem('planneros:agenda-cal', '0'); } catch { /* privé */ }
+  }, [setSelectedDate]);
   const EASE = EASE_OUT_CSS;
   // Position de la feuille (et fondu du calendrier) écrite directement dans le DOM
   const place = (y: number, animate: boolean) => {
@@ -273,25 +260,29 @@ export function AgendaScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [phoneOpen, calTarget, rail]);
   const handleDrag = useRef<{ y: number; base: number; moved: boolean; last: number; lastT: number; v: number; cur: number; raf: number } | null>(null);
+  // (servent à la poignée, et au glissé vers le bas depuis « Toute la journée »)
+  const sheetStart = (y: number, t: number) => {
+    const base = phoneOpen ? calTarget : 0;
+    handleDrag.current = { y, base, moved: false, last: y, lastT: t, v: 0, cur: base, raf: 0 };
+  };
   const onHandleDown = (e: React.PointerEvent) => {
     if (rail) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    const base = phoneOpen ? calTarget : 0;
-    handleDrag.current = { y: e.clientY, base, moved: false, last: e.clientY, lastT: e.timeStamp, v: 0, cur: base, raf: 0 };
+    sheetStart(e.clientY, e.timeStamp);
   };
-  const onHandleMove = (e: React.PointerEvent) => {
+  const sheetMove = (at: number, t: number) => {
     const d = handleDrag.current;
     if (!d) return;
-    const dy = e.clientY - d.y;
+    const dy = at - d.y;
     if (!d.moved) {
       if (Math.abs(dy) < 4) return;
       d.moved = true;
       if (!calMounted) setCalMounted(true);
     }
     // Vitesse (px/ms) lissée, pour les gestes rapides
-    const dt = Math.max(1, e.timeStamp - d.lastT);
-    d.v = 0.7 * ((e.clientY - d.last) / dt) + 0.3 * d.v;
-    d.last = e.clientY; d.lastT = e.timeStamp;
+    const dt = Math.max(1, t - d.lastT);
+    d.v = 0.7 * ((at - d.last) / dt) + 0.3 * d.v;
+    d.last = at; d.lastT = t;
     // Au-delà des bornes : résistance élastique
     let y = d.base + dy;
     const max = calTarget + 40;
@@ -313,14 +304,7 @@ export function AgendaScreen() {
   const nowIndicatorRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
-  // Swipe gauche/droite sur la timeline : jour suivant / précédent
-  const selectedDateRef = useRef(selectedDate);
-  selectedDateRef.current = selectedDate;
-  const handleDaySwipe = useCallback((direction: 1 | -1) => {
-    setSelectedDate(toLocalDateStr(addDays(parseISO(selectedDateRef.current), direction)));
-    timelineRef.current?.scrollTo({ top: 0 });
-  }, [setSelectedDate]);
-  useDaySwipe(timelineRef, handleDaySwipe);
+  // La liste ne montre que le jour choisi : on en change par le bandeau des semaines, le calendrier, ou en tirant au bout (DayPull)
   // Appui long : sélection de plusieurs tâches (vues complète, minimaliste et calendrier)
   const { vibrateMedium, vibrateLight } = useHaptics();
   usePickGestures(timelineRef, vibrateMedium, vibrateLight);
@@ -518,15 +502,15 @@ export function AgendaScreen() {
     setAskedTick(x => x + 1);
   };
 
-  // Filtre par catégorie : on retire les tâches masquées après la mise en page,
+  // Calendriers décochés : on retire leurs tâches après la mise en page,
   // pour que le temps libre reste juste (une tâche masquée ne crée pas de « temps libre »)
-  const filter = useMemo(() => settings.agendaFilter ?? [], [settings.agendaFilter]);
+  const filter = useMemo(() => settings.agendaHidden ?? [], [settings.agendaHidden]);
   const shownItems = useMemo(() => {
     if (!filter.length) return timelineItems;
     return timelineItems.flatMap((item): TimelineItem[] => {
-      if (item.type === 'task') return passesFilter(item.task, filter) ? [item] : [];
+      if (item.type === 'task') return isShown(item.task, filter) ? [item] : [];
       if (item.type === 'group') {
-        const kept = item.tasks.filter(t => passesFilter(t, filter));
+        const kept = item.tasks.filter(t => isShown(t, filter));
         if (!kept.length) return [];
         return kept.length === 1 ? [{ type: 'task', task: kept[0] }] : [{ ...item, tasks: kept }];
       }
@@ -540,18 +524,19 @@ export function AgendaScreen() {
       : null;
 
   const locale = settings.language === 'en' ? enUS : fr;
-  const selectedDateObj = parseISO(selectedDate);
-  const dayAndMonth = format(selectedDateObj, 'd MMMM', { locale });
-  const weekday = format(selectedDateObj, 'EEEE', { locale });
-  const year = format(selectedDateObj, 'yyyy');
+  // Titre : le mois affiché (semaine ou mois qu'on fait défiler), sinon celui du jour choisi
+  const [stripMid, setStripMid] = useState<string | null>(null);
+  const [calMonth, setCalMonth] = useState<string | null>(null);
+  useEffect(() => { setCalMonth(null); }, [selectedDate, calView, todayTick]);
+  const titleDate = parseISO(calView ? (calMonth ? `${calMonth}-01` : selectedDate) : stripMid ?? selectedDate);
 
-  const allDayOrUnscheduled = dayTasks.filter(t => (t.startTime === null || t.isAllDay) && passesFilter(t, filter));
+  const allDayOrUnscheduled = dayTasks.filter(t => (t.startTime === null || t.isAllDay) && isShown(t, filter));
   const isTodaySelected = selectedDate === todayStr;
-  const dayKeys = selecting ? dayTasks.filter(t => selectable(t) && passesFilter(t, filter)).map(t => pickKey(t, selectedDate)) : [];
+  const dayKeys = selecting ? dayTasks.filter(t => selectable(t) && isShown(t, filter)).map(t => pickKey(t, selectedDate)) : [];
   // Filtre changé : une tâche qu'on ne voit plus ne doit pas rester sélectionnée
   useEffect(() => {
     if (!filter.length) return;
-    useSelection.getState().keep(p => { const t = useAppStore.getState().tasks.find(x => x.id === p.id); return !!t && passesFilter(t, filter); });
+    useSelection.getState().keep(p => { const t = useAppStore.getState().tasks.find(x => x.id === p.id); return !!t && isShown(t, filter); });
   }, [filter]);
 
   // Aujourd'hui, les créneaux libres s'adaptent à l'heure : un créneau déjà
@@ -623,59 +608,52 @@ export function AgendaScreen() {
     return idx === -1 ? displayItems.length : idx;
   }, [displayItems, nowMinutes]);
 
-  // À l'ouverture d'aujourd'hui, faire défiler jusqu'à l'heure actuelle
+  // À l'ouverture d'aujourd'hui (ou au bouton du bas), faire défiler jusqu'à l'heure actuelle
+  const filming = useRef(false);
+  const nowTick = useRef(0);
   useEffect(() => {
     if (!isTodaySelected) return;
     const id = window.setTimeout(() => {
       // Défile seulement la feuille des tâches (scrollIntoView déplaçait aussi l'écran entier, vue calendrier comprise)
       const tl = timelineRef.current, el = nowIndicatorRef.current;
-      if (tl && el) tl.scrollTo({ top: el.getBoundingClientRect().top - tl.getBoundingClientRect().top + tl.scrollTop - tl.clientHeight / 2, behavior: 'smooth' });
-    }, 300);
+      const seen = tl ? tl.clientHeight - (phoneOpenRef.current ? calTargetRef.current : 0) : 0;
+      if (tl && el) tl.scrollTo({ top: el.getBoundingClientRect().top - tl.getBoundingClientRect().top + tl.scrollTop - seen / 2, behavior: 'smooth' });
+    }, filming.current ? 1050 : nowTick.current !== todayTick ? 60 : 300);
+    nowTick.current = todayTick;
     return () => window.clearTimeout(id);
-  }, [isTodaySelected, selectedDate]);
+  }, [isTodaySelected, selectedDate, todayTick]);
 
-  // Jours du mois pour le sélecteur mensuel dépliable
-  const calendarDays = useMemo(() => {
-    const monthStart = startOfMonth(pickerMonth);
-    const monthEnd = endOfMonth(pickerMonth);
-    const gridStart = startOfWeek(monthStart, { weekStartsOn: settings.firstDayOfWeek === 'monday' ? 1 : 0 });
-    const gridEnd = endOfWeek(monthEnd, { weekStartsOn: settings.firstDayOfWeek === 'monday' ? 1 : 0 });
-    return eachDayOfInterval({ start: gridStart, end: gridEnd });
-  }, [pickerMonth, settings.firstDayOfWeek]);
+  // Changement de jour (hors passage par la nuit) : la liste arrive du côté du temps, plus tard = par le bas
+  const contentRef = useRef<HTMLDivElement>(null);
+  const lastDate = useRef(selectedDate);
+  useLayoutEffect(() => {
+    const before = lastDate.current;
+    lastDate.current = selectedDate;
+    if (before === selectedDate || filming.current) return;
+    if (timelineRef.current) timelineRef.current.scrollTop = 0;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const dy = selectedDate > before ? 44 : -44;
+    contentRef.current?.animate([{ opacity: 0, transform: `translateY(${dy}px)` }, { opacity: 1, transform: 'none' }], { duration: 340, easing: EASE_OUT_CSS });
+  }, [selectedDate]);
+
+  const goToday = () => { vibrateLight(); setSelectedDate(toLocalDateStr()); setTodayTick(t => t + 1); };
+  const goDay = useCallback((dir: 1 | -1) => {
+    const s = useAppStore.getState();
+    s.setSelectedDate(toLocalDateStr(addDays(parseISO(s.selectedDate), dir)));
+  }, []);
 
   return (
     <div className="flex h-full flex-col" style={{ backgroundColor: 'var(--bg-app)' }}>
       {/* En-tête Calendrier */}
       <div className="flex-shrink-0 px-4 pt-safe pb-1">
         <div className="flex items-center justify-between mb-2">
-          <button
-            type="button"
-            onClick={() => {
-              setPickerMonth(parseISO(selectedDate));
-              setMonthPickerOpen(true);
-            }}
-            className="flex min-w-0 flex-1 flex-col items-start overflow-hidden text-left min-h-[44px]"
-            aria-label="Choisir une date"
-          >
-            <span className="text-[13px] font-semibold capitalize" style={{ color: 'var(--accent-ink)' }}>
-              {isTodaySelected ? "Aujourd'hui · " : ''}{weekday}
-            </span>
-            <span className="flex items-center gap-1 whitespace-nowrap text-[24px] font-bold leading-tight tracking-tight" style={{ color: 'var(--text-primary)' }}>
-              {dayAndMonth}
-              {/* L'année n'est utile que si ce n'est pas l'année en cours */}
-              {year !== format(now, 'yyyy') && (
-                <span style={{ color: 'var(--text-secondary)' }}>{year}</span>
-              )}
-              <ChevronRight size={20} strokeWidth={3} style={{ color: 'var(--accent-ink)' }} />
-            </span>
-          </button>
+          <h1 aria-live="polite" data-month-title className="min-w-0 flex-1 truncate text-[28px] font-bold leading-tight tracking-tight first-letter:uppercase" style={{ color: 'var(--text-primary)' }}>
+            {format(titleDate, 'MMMM', { locale })} <span style={{ color: 'var(--text-secondary)', opacity: 0.7 }}>{format(titleDate, 'yyyy')}</span>
+          </h1>
 
           <DensitySelector
             density={density}
             onChange={(d) => updateSettings({ displayDensity: d })}
-            accentColor={settings.accentColor}
-            filterCount={filter.length}
-            onFilter={() => setFilterOpen(true)}
             calendar={calView}
             onCalendar={rail ? () => toggleCal(!calView) : undefined}
           />
@@ -690,17 +668,6 @@ export function AgendaScreen() {
             </span>
           </div>
         )}
-
-        {/* Bandeau 7 jours */}
-        {/* Bandeau des semaines : masqué en vue calendrier, en fondu */}
-        {/* (CSS seul, sans JS par image : la hauteur se replie via grid-template-rows, le contenu reste monté) */}
-        <div aria-hidden={calView || undefined} style={{
-          display: 'grid', gridTemplateRows: calView ? '0fr' : '1fr', opacity: calView ? 0 : 1,
-          transition: 'grid-template-rows .34s cubic-bezier(.22,.9,.24,1), opacity .26s ease',
-          pointerEvents: calView ? 'none' : undefined,
-        }}>
-          <div className="min-h-0 overflow-hidden"><WeekStrip /></div>
-        </div>
 
         {/* Moniteur d'énergie */}
         {settings.energyMonitorEnabled && (
@@ -763,15 +730,27 @@ export function AgendaScreen() {
             </button>
           </div>
         )}
+
+        {/* Lettres des jours, puis la semaine : mêmes colonnes que le mois, juste au-dessus des tâches.
+            Vue mois : le bandeau se replie en fondu (CSS seul, le contenu reste monté) ; sur iPhone les lettres ne bougent pas */}
+        <div className="-mx-1">
+          {!rail && <WeekLetters className="pb-1" />}
+          <div aria-hidden={calView || undefined} inert={calView || undefined} style={{
+            display: 'grid', gridTemplateRows: calView ? '0fr' : '1fr', opacity: calView ? 0 : 1,
+            transition: 'grid-template-rows .34s cubic-bezier(.22,.9,.24,1), opacity .26s ease',
+          }}>
+            <div className="min-h-0 overflow-hidden">{rail && <WeekLetters className="pb-1" />}<div className="pb-1.5"><WeekStrip tick={todayTick} onWeek={setStripMid} /></div></div>
+          </div>
+        </div>
       </div>
 
       <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rail:flex-row rail:gap-3 rail:overflow-visible">
       {/* Vue calendrier : sous la feuille (iPhone, en fondu) ou à gauche (iPad) */}
       {rail ? (calView && (
-        <MonthCalendar onPick={setSelectedDate} className="w-[min(26rem,44%)] flex-shrink-0 pb-10" />
+        <MonthCalendar onPick={setSelectedDate} tick={todayTick} onMonth={setCalMonth} className="w-[min(26rem,44%)] flex-shrink-0 pb-10" />
       )) : calMounted && (
         <div ref={calBoxRef} className="absolute inset-x-0 top-0" style={{ height: calTarget, opacity: phoneOpen ? 1 : 0, pointerEvents: phoneOpen ? 'auto' : 'none' }}>
-          <MonthCalendar onPick={setSelectedDate} open={phoneOpen} className="h-full pb-2" />
+          <MonthCalendar onPick={pickDay} open={phoneOpen} heads={false} tick={todayTick} onMonth={setCalMonth} className="h-full pb-2" />
         </div>
       )}
       {/* Feuille des tâches : sa poignée se glisse (bas = calendrier, haut = vue classique) */}
@@ -781,7 +760,7 @@ export function AgendaScreen() {
         className="absolute inset-x-0 top-0 z-10 flex min-h-11 flex-col items-center gap-1.5 pt-2.5 pb-4"
         style={{ touchAction: 'none', cursor: rail ? undefined : 'grab', background: 'linear-gradient(var(--bg-card) 0%, var(--bg-card) 45%, transparent)' }}
         onPointerDown={onHandleDown}
-        onPointerMove={onHandleMove}
+        onPointerMove={e => sheetMove(e.clientY, e.timeStamp)}
         onPointerUp={onHandleUp}
         onPointerCancel={onHandleUp}
         role={rail ? undefined : 'button'}
@@ -797,14 +776,17 @@ export function AgendaScreen() {
       {/* Feuille Timeline arrondie (style Structured) */}
       <div
         ref={timelineRef}
-        className="min-h-0 flex-1 overflow-y-auto scroll-touch pb-32 relative"
-        style={{ backgroundColor: 'var(--bg-card)', touchAction: 'pan-y', overscrollBehavior: 'none', paddingBottom: phoneOpen ? calTarget + (selecting ? 160 : 128) : selecting ? 160 : undefined, WebkitTouchCallout: 'none', paddingTop: calView ? 44 : 26 }}
+        data-timeline
+        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto scroll-touch relative"
+        style={{ backgroundColor: 'var(--bg-card)', touchAction: 'pan-y', overscrollBehavior: 'none', paddingBottom: (phoneOpen ? calTarget : 0) + (selecting ? 160 : settings.tabBar && !rail ? 176 : 112), WebkitTouchCallout: 'none', paddingTop: calView ? 44 : 26 }}
       >
+        <QueueSwipe listRef={timelineRef} date={selectedDate} />
+        <div ref={contentRef}>
         <FreezeLayout.Provider value={freeze}>
 
           {/* Tâches toute la journée / sans horaire */}
           {allDayOrUnscheduled.length > 0 && (
-            <div className="px-2 pb-2">
+            <div data-allday className="px-2 pb-2">
               <div className="px-4 py-1 text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>
                 Toute la journée
               </div>
@@ -891,94 +873,19 @@ export function AgendaScreen() {
               {density === 'minimal' && isTodaySelected && !currentTaskId && nowInsertIndex === displayItems.length && (
                 <CurrentTimeIndicator ref={nowIndicatorRef} accentColor={settings.accentColor} now={now} />
               )}
+              {/* Place de la ligne qui s'estompe vers la nuit (dessinée par NowRail) */}
+              <div aria-hidden data-tl-tail style={{ height: TAIL - 4 }} />
             </div>
           )}
         </FreezeLayout.Provider>
+        </div>
+      </div>
+      <DayPull scrollerRef={timelineRef} contentRef={contentRef} onDay={goDay} onArmed={vibrateMedium}
+        onFilm={on => { filming.current = on; setFreeze(on); }}
+        sheet={rail ? null : { start: sheetStart, move: sheetMove, end: onHandleUp }}
+        labels={settings.language === 'en' ? { next: 'Next day', prev: 'Previous day' } : { next: 'Jour suivant', prev: 'Jour précédent' }} />
       </div>
       </div>
-      </div>
-
-      {/* Sélecteur mensuel dépliable */}
-      <AnimatePresence>
-        {monthPickerOpen && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="fixed inset-0 z-50 bg-black/60"
-              onClick={() => setMonthPickerOpen(false)}
-            />
-            <motion.div
-              initial={{ opacity: 0, y: -20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              className="fixed top-safe left-4 right-4 z-50 mx-auto max-w-md rounded-3xl p-5 shadow-2xl"
-              style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}
-            >
-              <div className="flex items-center justify-between mb-4">
-                <button
-                  type="button"
-                  onClick={() => setPickerMonth(m => subMonths(m, 1))}
-                  className="flex h-10 w-10 items-center justify-center rounded-full"
-                  style={{ backgroundColor: 'var(--bg-secondary)' }}
-                >
-                  <ChevronLeft size={18} />
-                </button>
-                <span className="text-base font-bold capitalize" style={{ color: 'var(--text-primary)' }}>
-                  {format(pickerMonth, 'MMMM yyyy', { locale })}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setPickerMonth(m => addMonths(m, 1))}
-                  className="flex h-10 w-10 items-center justify-center rounded-full"
-                  style={{ backgroundColor: 'var(--bg-secondary)' }}
-                >
-                  <ChevronRight size={18} />
-                </button>
-              </div>
-
-              <div className="grid grid-cols-7 gap-1 mb-4 text-center">
-                {calendarDays.map((day, idx) => {
-                  const dateStr = toLocalDateStr(day);
-                  const inMonth = isSameMonth(day, pickerMonth);
-                  const isSel = dateStr === selectedDate;
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => {
-                        setSelectedDate(dateStr);
-                        setMonthPickerOpen(false);
-                      }}
-                      className="flex h-10 items-center justify-center rounded-full text-sm font-semibold"
-                      style={{
-                        backgroundColor: isSel ? settings.accentColor : 'transparent',
-                        color: isSel ? 'var(--on-accent)' : inMonth ? 'var(--text-primary)' : 'var(--text-secondary)',
-                        opacity: inMonth ? 1 : 0.35,
-                      }}
-                    >
-                      {format(day, 'd')}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedDate(todayStr);
-                  setMonthPickerOpen(false);
-                }}
-                className="w-full rounded-2xl py-3 font-semibold text-[color:var(--on-accent)]"
-                style={{ backgroundColor: settings.accentColor }}
-              >
-                Revenir à Aujourd'hui
-              </button>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
 
       {/* Fiche détaillée */}
       <TaskDetailSheet
@@ -987,7 +894,16 @@ export function AgendaScreen() {
         onClose={() => setSelectedTask(null)}
         onReplace={setSelectedTask}
       />
-      <FilterSheet open={filterOpen} onClose={() => setFilterOpen(false)} />
+      {!selecting && (
+        <AgendaBar today={todayStr} english={settings.language === 'en'} raised={!!settings.tabBar} filtered={filter.length > 0} onToday={goToday}
+          onCalendars={() => { vibrateLight(); setCalendarsOpen(true); }} onQueue={() => { vibrateLight(); useQueueStore.getState().openQueue(); }} onSearch={() => { vibrateLight(); setSearchOpen(true); }} />
+      )}
+      <CalendarsSheet open={calendarsOpen} onClose={() => setCalendarsOpen(false)} onSubscribe={() => { setCalendarsOpen(false); openSettingsPage('calendars'); }} />
+      <SearchSheet open={searchOpen} onClose={() => setSearchOpen(false)} onOpen={(id, date) => {
+        setSearchOpen(false);
+        if (date) useShared.setState({ focus: { taskId: id, date } });
+        else useAppStore.getState().setActiveTab('inbox');
+      }} />
       <OverflowSheet />
       <SelectionBar dayKeys={dayKeys} />
     </div>

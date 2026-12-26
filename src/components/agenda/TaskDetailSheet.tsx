@@ -3,7 +3,8 @@ import { EnergyIcon } from '@/components/common/EnergyIcon';
 import { onColor } from '@/lib/contrast';
 import { motion, AnimatePresence, useDragControls } from 'framer-motion';
 import { useState, useEffect } from 'react';
-import { addDays, parseISO } from 'date-fns';
+import { addDays, format, parseISO } from 'date-fns';
+import { fr } from 'date-fns/locale';
 import {
   X, Trash2, Copy, Inbox, Clock, Calendar, Zap,
   Edit3, ChevronRight, CheckSquare, Square, Play, Minus, Plus, ArrowRight, Sparkles, Trophy, ExternalLink, BookmarkPlus, Hourglass, ListPlus, Check, Share2
@@ -27,6 +28,8 @@ import { ImportedEventPanel } from './ImportedEventPanel';
 import { SHEET_LARGE } from '@/components/sport/BottomSheet';
 import { breakdownTask } from '@/lib/breakdown';
 import { generateId } from '@/lib/dateUtils';
+import { PlaceLines } from '@/components/common/PlaceLines';
+import { copyForQueue, queuedCopy } from '@/lib/queue';
 import { isSportTask } from '@/sport/hevy';
 import { useSportStore } from '@/sport/useSportStore';
 import { openHevy } from '@/components/sport/sportActions';
@@ -326,8 +329,8 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={{ top: 0, bottom: 0.7 }}
             onDragEnd={(_, info) => { if (info.offset.y > 110 || info.velocity.y > 600) onClose(); }}
-            className="fixed bottom-0 left-0 right-0 z-50 flex flex-col overflow-hidden rounded-t-3xl pb-safe mx-auto max-w-[var(--sheet-w)]"
-            style={{ backgroundColor: 'var(--bg-card)', height: SHEET_LARGE }}
+            className="fixed bottom-0 left-0 right-0 z-50 flex flex-col overflow-hidden rounded-t-3xl mx-auto max-w-[var(--sheet-w)]"
+            style={{ backgroundColor: 'var(--bg-card)', height: SHEET_LARGE, paddingBottom: 'max(12px, env(safe-area-inset-bottom), var(--kb, 0px))' }}
           >
             {/* En-tête coloré : on le tire vers le bas pour fermer */}
             <div
@@ -357,7 +360,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                     </span>
                   )}
                   <span className="text-sm" style={{ color: 'var(--text-secondary)' }}>
-                    · {formatDuration(liveTask.durationMinutes)}
+                    {liveTask.startTime ? '· ' : ''}{formatDuration(liveTask.durationMinutes)}
                   </span>
                 </div>
               </div>
@@ -452,19 +455,11 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
               {(() => {
                 // Toute tâche à étapes sauf les événements importés (une tâche créée par l'IA compte aussi)
                 const canQueue = liveTask.source !== 'calendar_ics' && !liveTask.anchor;
-                const inQueue = canQueue && tasks.some(t => t.fromTaskId === liveTask.id && t.date === null && !t.completed && t.queued && t.subtasks.some(x => !x.completed));
+                const inQueue = canQueue && !!queuedCopy(tasks, liveTask, occurrenceDate);
                 const addToQueue = async () => {
                   if (inQueue) return;
                   vibrateLight();
-                  const now = Date.now();
-                  await useAppStore.getState().importTasksBulk([{
-                    ...liveTask, id: generateId(), date: null, startTime: null, isAllDay: false, recurrence: 'none', recurrenceDays: undefined,
-                    alerts: [], completed: false, completedDates: [], completionTimes: undefined, fixedTime: undefined, anchor: undefined, sharedCal: undefined, sharedDeleted: undefined,
-                    externalId: undefined, feedId: undefined, focusMode: undefined, queued: true, fromTaskId: liveTask.id, source: 'user',
-                    // Avec étapes : leurs noms ; sans étapes : une seule étape au nom de la tâche
-                    subtasks: liveTask.subtasks.length ? liveTask.subtasks.map(x => ({ id: generateId(), title: x.title, completed: false })) : [{ id: generateId(), title: liveTask.title, completed: false, solo: true }],
-                    createdAt: now, updatedAt: now,
-                  }]);
+                  await useAppStore.getState().importTasksBulk([copyForQueue(liveTask, occurrenceDate)]);
                 };
                 return (
                   <div className="mt-4 flex gap-2">
@@ -534,8 +529,8 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                 {liveTask.sharedBy && <SharedByBadge name={liveTask.sharedBy} long />}
                 <div className="flex items-center gap-3">
                   <Calendar size={16} style={{ color: 'var(--text-secondary)' }} />
-                  <span className="text-sm" style={{ color: 'var(--text-primary)' }}>
-                    {liveTask.date ?? date}
+                  <span className="text-sm first-letter:uppercase" style={{ color: 'var(--text-primary)' }}>
+                    {format(parseISO(liveTask.recurrence !== 'none' ? occurrenceDate : liveTask.date ?? date), 'EEEE d MMMM', { locale: fr })}
                   </span>
                 </div>
                 {liveTask.energyLevel !== 0 && (
@@ -556,10 +551,12 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                 )}
               </div>
 
+              <PlaceLines location={liveTask.location} link={liveTask.link} className="mt-4" />
+
               {/* Notes */}
               {liveTask.notes && (
                 <div className="mt-4 rounded-xl p-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                  <p className="text-sm whitespace-pre-wrap" style={{ color: 'var(--text-primary)' }}>
+                  <p className="select-text text-sm whitespace-pre-wrap" style={{ color: 'var(--text-primary)' }}>
                     {liveTask.notes}
                   </p>
                 </div>

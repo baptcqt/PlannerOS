@@ -1,6 +1,7 @@
 // Tâche reçue par lien : aperçu, puis « Ajouter à mon agenda » ou « Mettre dans ma boîte ».
 // iPhone / iPad : un lien s'ouvre dans Safari, dont les données sont séparées de l'app installée.
 // On y propose donc de copier la tâche, à coller dans la boîte de réception de l'app.
+import { PlaceLines } from '@/components/common/PlaceLines';
 import { useState } from 'react';
 import { CalendarPlus, Check, Copy, Inbox, Link2Off, Repeat } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
@@ -109,8 +110,9 @@ function Preview({ task, link, pasted, onClose }: { task: SharedTask; link: stri
           ))}
         </ul>
       )}
+      <PlaceLines location={task.location} link={task.link} className="mt-3" />
       {task.notes && (
-        <p className="mt-3 whitespace-pre-wrap break-words rounded-2xl p-3.5 text-sm" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>{task.notes}</p>
+        <p className="select-text mt-3 whitespace-pre-wrap break-words rounded-2xl p-3.5 text-sm" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>{task.notes}</p>
       )}
 
       <div className="mt-5 space-y-2">

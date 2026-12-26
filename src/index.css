@@ -26,6 +26,8 @@
   --success: #30D158; --warning: #FF9F0A; --danger: #FF453A;
   --success-ink: #30D158; --warning-ink: #FF9F0A; --danger-ink: #FF6961;
   --danger-bg: #D70015;
+  --bar-bottom: max(16px, calc(env(safe-area-inset-bottom) - 8px)); /* barre du bas : juste au-dessus du trait d'accueil */
+  --glass: rgba(58, 58, 64, 0.42); --glass-on: rgba(255, 255, 255, 0.16); --glass-rim: rgba(255, 255, 255, 0.55); --glass-line: rgba(255, 255, 255, 0.1);
   --font-app: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", sans-serif;
 }
 
@@ -37,6 +39,7 @@ html[data-theme="light"] {
   --text-primary: #000000;
   --text-secondary: #636366;
   --nav-pill-bg: rgba(255, 255, 255, 0.88);
+  --glass: rgba(255, 255, 255, 0.5); --glass-on: rgba(0, 0, 0, 0.09); --glass-rim: #FFFFFF; --glass-line: rgba(0, 0, 0, 0.08);
   --success-ink: #1F7A35; --warning-ink: #8F4000; --danger-ink: #C00012;
 }
 
@@ -62,6 +65,36 @@ body,
   -moz-osx-font-smoothing: grayscale;
   overscroll-behavior-y: none;
 }
+
+/* App installée sur iPhone : iOS 26 raccourcit la page de la hauteur de la barre d'état (WebKit 301108) tant que le
+   document est plus court que l'écran. On lui donne la hauteur de l'écran : la page va jusqu'en bas, sans bande vide. */
+html.ios-app { min-height: min(100lvh, calc(100% + env(safe-area-inset-top))); }
+
+/* Verre à la Apple : on voit à travers (flou léger), avec un reflet net sur le bord. Safari ignore la vraie réfraction. */
+.glass { position: relative; background-color: var(--glass); -webkit-backdrop-filter: blur(9px) saturate(1.8); backdrop-filter: blur(9px) saturate(1.8); box-shadow: 0 6px 22px rgba(0, 0, 0, .28), inset 0 0 0 .5px var(--glass-line), inset 0 -6px 12px -8px var(--glass-line); }
+.glass::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(145deg, var(--glass-rim), transparent 32%, transparent 66%, color-mix(in srgb, var(--glass-rim) 60%, transparent));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.glass-accent { background-color: color-mix(in srgb, var(--accent-color) 82%, transparent); }
+@media (prefers-reduced-transparency: reduce) { .glass { background-color: var(--bg-secondary); -webkit-backdrop-filter: none; backdrop-filter: none; } .glass-accent { background-color: var(--accent-color); } }
+
+/* La nuit entre deux jours (DayPull) : la ligne de temps continue, s'estompe dans l'indigo, puis l'aube */
+.night { --p: 0; position: absolute; left: 0; right: 0; height: 250px; opacity: 0; }
+.night-sky { position: absolute; inset: 0; opacity: var(--p); background: linear-gradient(rgba(67, 56, 202, 0), rgba(67, 56, 202, .30) 38%, rgba(49, 46, 129, .42) 55%, rgba(67, 56, 202, .22) 72%, rgba(67, 56, 202, 0)); }
+html[data-theme="light"] .night-sky { background: linear-gradient(rgba(129, 140, 248, 0), rgba(129, 140, 248, .34) 38%, rgba(99, 102, 241, .42) 55%, rgba(129, 140, 248, .26) 74%, rgba(129, 140, 248, 0)); }
+.night-stars { position: absolute; inset: 12% 0; opacity: var(--p); }
+.night-stars i { position: absolute; border-radius: 50%; background: #E0E7FF; animation: twinkle 2.4s ease-in-out infinite alternate; }
+.night-line { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -.5px; background: linear-gradient(to bottom in oklch, rgba(129, 140, 248, 0), #818CF8 42px, #A5B4FC 50%, #818CF8 64%, color-mix(in srgb, var(--accent-color) 75%, transparent) 90%, color-mix(in srgb, var(--accent-color) 0%, transparent)); filter: drop-shadow(0 0 5px rgba(129, 140, 248, .45)); }
+.night-orb { position: absolute; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: #E0E7FF; background: radial-gradient(circle, #312E81 0 45%, rgba(79, 70, 229, .35) 62%, transparent 72%); transform: scale(calc(.55 + .45 * var(--p))) rotate(calc(-40deg * (1 - var(--p)))); opacity: var(--p); }
+.night-label { position: absolute; font-size: 15px; font-weight: 600; color: var(--text-primary); opacity: 0; transform: translateX(-6px); transition: opacity .18s, transform .28s cubic-bezier(.3, 1.5, .5, 1); }
+.night[data-armed="1"] .night-label { opacity: 1; transform: none; }
+.night[data-armed="1"] .night-orb { box-shadow: 0 0 26px rgba(129, 140, 248, .65); }
+@keyframes twinkle { from { opacity: .25; } to { opacity: .95; } }
+
+/* Comme une vraie app : un appui long ne sélectionne pas l'écran (iOS prenait la page entière et coupait le geste).
+   Les champs et les textes utiles à copier (classe select-text) restent sélectionnables. */
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; }
 
 /* Empêche le zoom automatique de Safari iOS sur les champs de saisie */
 input,
@@ -158,3 +191,6 @@ select {
   outline: 2px solid var(--accent-ink) !important;
   outline-offset: 2px !important;
 }
+
+/* Molette ouverte : la bande du bas, hors de la page sur iOS, suit l'assombrissement */
+html.wheel-open { background-color: color-mix(in srgb, var(--bg-card) 50%, #000) !important; }

@@ -11,6 +11,11 @@ import { TL_BUBBLE, TL_PAD, TL_RAIL_X, TL_TIME_W } from './timeline';
 interface Geo { top: number; bottom: number; nowY: number | null; labelY: number | null }
 
 
+/** La ligne naît au-dessus de la première bulle et s'estompe dans la nuit : un seul trait, donc aucune cassure */
+const LEAD = 36;
+export const TAIL = 64;
+const NIGHT_INK = '#818CF8';
+
 const pad = (n: number) => String(n).padStart(2, '0');
 
 export const NowRail = forwardRef<HTMLDivElement, {
@@ -93,12 +98,18 @@ export const NowRail = forwardRef<HTMLDivElement, {
   const { top, bottom, nowY, labelY } = geo;
   const live = nowY !== null && nowMinutes !== null && Number.isFinite(nowMinutes);
   const fill = nowY === null ? 0 : nowY - top;
+  const ended = nowY !== null && nowY >= bottom - 1; // tout est passé : la couleur va jusqu'à la nuit
+  // De la couleur de l'app à l'indigo par les teintes voisines (oklch), jamais par le gris : jaune → orange → rose → indigo
+  const through = (from: string, mid: string, to: string) =>
+    `linear-gradient(to bottom in oklch, color-mix(in srgb, ${mid} 0%, transparent), ${from} ${LEAD}px, ${mid} 65%, ${to} calc(100% - ${TAIL + 70}px), ${NIGHT_INK} calc(100% - ${TAIL - 22}px), ${NIGHT_INK}00)`;
+  const grey = 'color-mix(in srgb, var(--text-secondary) 26%, transparent)';
   return (
     <div ref={root} className="pointer-events-none absolute inset-0 z-0" aria-hidden>
       {/* Rail gris (avenir) */}
-      <div className="absolute w-[2px] rounded-full" style={{ left: TL_RAIL_X - 1, top, height: bottom - top, backgroundColor: 'var(--text-secondary)', opacity: 0.22 }} />
+      {!ended && <div data-tl-rail className="absolute w-[3px]" style={{ left: TL_RAIL_X - 1.5, top: top - LEAD, height: bottom - top + LEAD + TAIL, background: through(grey, grey, grey) }} />}
       {/* Partie passée : dégradé qui s'illumine jusqu'à maintenant */}
-      {fill > 0 && (
+      {ended && <div data-tl-rail className="absolute w-[3px]" style={{ left: TL_RAIL_X - 1.5, top: top - LEAD, height: bottom - top + LEAD + TAIL, background: through(`${accent}40`, `${accent}B0`, accent) }} />}
+      {!ended && fill > 0 && (
         <div className="absolute w-[3px] rounded-full transition-[height] duration-700" style={{
           left: TL_RAIL_X - 1.5, top, height: fill,
           background: `linear-gradient(to bottom, ${accent}30, ${accent}B0 70%, ${accent})`,

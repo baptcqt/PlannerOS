@@ -95,6 +95,8 @@ export interface PlanLine {
   accountId?: string | null;
   /** Sous-catégorie reprise à la saisie de la dépense fixe */
   subcategory?: string;
+  /** Budget sans catégories : la catégorie d'origine, reprise si on revient aux catégories */
+  was?: string;
   /** Dernier mois (AAAA-MM, inclus) : après, la ligne ne compte plus et n'est plus reprise. Absent = sans fin */
   until?: string;
 }
@@ -122,5 +124,22 @@ export interface MonthPlan {
   strict: string[];
   /** Découvert autorisé (facultatif) */
   overdraft?: number;
+  /**
+   * Fonctionnement du budget du jour.
+   * smooth (« Lissé », par défaut) : ce qui n'est pas dépensé se répartit sur les jours restants.
+   * pot (« Cagnotte ») : budget du jour fixe ; le non-dépensé va dans une cagnotte, qui absorbe les dépassements ;
+   * au-delà, le reste de l'enveloppe est lissé sur les jours restants.
+   */
+  mode?: BudgetMode;
+  /** Cagnotte lissée à la main (irréversible) : jour, et ce qui était déjà dépensé ce jour-là */
+  smoothed?: { date: string; spent: number }[];
+  /** Budget sans catégories : l'unique catégorie de dépenses (id « solo-… ») */
+  solo?: string;
+  /** Budgets par catégorie d'avant le passage à une seule catégorie */
+  kept?: { budgets: Record<string, number>; strict: string[] };
   validatedAt: number;
 }
+export type BudgetMode = 'smooth' | 'pot';
+
+/** Catégorie unique d'un budget sans catégories : elle n'est proposée nulle part ailleurs */
+export const isSolo = (id?: string | null): boolean => !!id && id.startsWith('solo-');

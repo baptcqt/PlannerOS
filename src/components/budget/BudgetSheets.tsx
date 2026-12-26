@@ -59,12 +59,18 @@ function TodaySheet({ data }: { data: Data }) {
           <div className="grid grid-cols-3 gap-3 rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
             <Big label="Budget du jour" value={euroShort(res.dailyBudget)} color={res.reduced ? '#FF9F0A' : undefined} />
             <Big label="Dépensé" value={euroShort(res.spentToday)} />
-            <Big label="D'avance" value={euroShort(res.bonus)} color="#30D158" />
+            <Big label={res.pot !== null ? 'Cagnotte' : "D'avance"} value={euroShort(res.pot ?? res.bonus)} color="#30D158" />
           </div>
         )}
         {res && (
           <p className="text-[14px] leading-snug" style={{ color: res.reduced ? 'var(--warning-ink)' : 'var(--text-secondary)' }}>
-            {res.reduced
+            {res.pot !== null
+              ? res.leftToday < 0
+                ? `Dépassé de ${euroShort(-res.leftToday)}, cagnotte comprise : le reste de l'enveloppe sera lissé sur les jours suivants.`
+                : res.spentToday > res.dailyBudget
+                  ? `${euroShort(res.spentToday - res.dailyBudget)} pris dans la cagnotte : ton budget reste de ${euroShort(res.nextDaily)} par jour.`
+                  : `Mode cagnotte : ce qui reste ce soir s'y ajoute.${res.reduced ? ` Budget du jour lissé à ${euroShort(res.dailyBudget)} après un dépassement (${euroShort(res.baseDaily)} au départ).` : ''}`
+              : res.reduced
               ? (() => { const days = Math.max(1, res.daysInMonth - res.todayIndex + 1); return `Budget du jour réduit : ${euroShort(res.dailyBudget)} au lieu de ${euroShort(res.baseDaily)}. Les jours passés ont dépassé le rythme : il reste ${euroShort(res.dailyBudget * days)} d'enveloppe pour ${days} jour${days > 1 ? 's' : ''} (aujourd'hui compris), soit ${euroShort(res.dailyBudget * days)} ÷ ${days} = ${euroShort(res.dailyBudget)}.`; })()
               : res.bonus > 0.5
                 ? `Les jours passés sont restés sous le rythme (${euroShort(res.baseDaily)}/jour) : ${euroShort(res.bonus)} non dépensés sont répartis sur les jours restants.`

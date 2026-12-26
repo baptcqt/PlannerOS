@@ -8,6 +8,8 @@ interface Task {
   id: string;
   title?: string;
   notes?: string;
+  location?: string;
+  link?: string;
   date?: string | null;
   startTime?: string | null;
   durationMinutes?: number;
@@ -17,6 +19,7 @@ interface Task {
   excludedDates?: string[];
   recurrence?: string;
   recurrenceDays?: number[];
+  recurrenceEnd?: string;
   subtasks?: { title?: string; completed?: boolean }[];
   source?: string;
   updatedAt?: number;
@@ -109,6 +112,7 @@ function firstMatching(start: string, days: number[]): string {
 function description(task: Task): string {
   const lines: string[] = [];
   if (task.notes) lines.push(task.notes);
+  if (task.link) lines.push(task.link);
   const steps = (task.subtasks ?? []).filter(s => s.title);
   if (steps.length) {
     if (lines.length) lines.push('');
@@ -140,7 +144,9 @@ function eventLines(task: Task, overrides: { date: string; done: boolean } | nul
       : `RECURRENCE-ID:${dateTime(overrides.date, task.startTime as string)}`);
   }
   if (rule) {
-    lines.push(`RRULE:${rule}`);
+    // UNTIL : dernier jour inclus, même forme que DTSTART (date seule, ou heure locale)
+    const until = isDate(task.recurrenceEnd) ? `;UNTIL=${dateOnly(task.recurrenceEnd)}${allDay ? '' : 'T235959'}` : '';
+    lines.push(`RRULE:${rule}${until}`);
     const excluded = (task.excludedDates ?? []).filter(isDate);
     if (excluded.length) {
       lines.push(allDay
@@ -149,6 +155,7 @@ function eventLines(task: Task, overrides: { date: string; done: boolean } | nul
     }
   }
   lines.push(`SUMMARY:${escapeText(`${done ? '✓ ' : ''}${task.title ?? 'Tâche'}`)}`);
+  if (task.location) lines.push(`LOCATION:${escapeText(task.location)}`);
   const desc = description(task);
   if (desc) lines.push(`DESCRIPTION:${escapeText(desc)}`);
   lines.push(`TRANSP:${done ? 'TRANSPARENT' : 'OPAQUE'}`, 'END:VEVENT');
@@ -183,12 +190,15 @@ export const GET = handle(async (req) => {
     if (!task || !isDate(task.date) || typeof task.id !== 'string') continue;
     // Les événements importés depuis un calendrier y sont déjà : pas de doublon
     if (task.source === 'calendar_ics') continue;
+    // Répétition finie avant son premier jour valable : rien à publier
+    const last = (task.recurrence ?? 'none') !== 'none' && isDate(task.recurrenceEnd) ? task.recurrenceEnd : null;
+    if (last && recurrenceRule(task, task.date).start > last) continue;
     lines.push(...eventLines(task, null));
 
     if ((task.recurrence ?? 'none') !== 'none') {
       const excluded = new Set(task.excludedDates ?? []);
       for (const d of (task.completedDates ?? []).filter(isDate)) {
-        if (d >= since && d >= (task.date as string) && !excluded.has(d)) {
+        if (d >= since && d >= (task.date as string) && (!last || d <= last) && !excluded.has(d)) {
           lines.push(...eventLines(task, { date: d, done: true }));
         }
       }

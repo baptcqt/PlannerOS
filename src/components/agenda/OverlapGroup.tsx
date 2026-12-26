@@ -96,6 +96,7 @@ function OverlapGroupView({ tasks, date, onDetailOpen, compact = false, density 
                 whileTap={{ scale: 0.98 }}
                 onClick={() => onDetailOpen(task)}
                 {...pickAttrs(task, date)}
+                data-slide
                 className={`relative flex cursor-pointer items-center gap-2 select-none ${cur ? 'px-3 py-2.5' : minimal ? 'px-2.5 py-1' : 'flex-1 px-3 py-2'}`}
                 style={{
                   borderTop: i > 0 ? '1px solid var(--border-subtle)' : undefined,

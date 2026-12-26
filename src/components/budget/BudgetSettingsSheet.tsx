@@ -4,10 +4,12 @@ import { ChevronLeft, ChevronRight, CreditCard, Eye, EyeOff, Plus, Trash2 } from
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { selectCards, selectCategories, useBudgetStore } from '@/budget/useBudgetStore';
-import type { Card, Category } from '@/budget/types';
+import { isSolo, type Card, type Category } from '@/budget/types';
 import { CATEGORY_COLORS, CATEGORY_ICONS, iconFor } from '@/budget/icons';
 import { generateId } from '@/lib/dateUtils';
 import { BottomSheet } from '@/components/sport/BottomSheet';
+
+export const newCategory = (kind: Category['kind']): Category => ({ id: generateId().slice(-10), kind, name: '', icon: 'Wallet', color: CATEGORY_COLORS[0], subcategories: [] });
 
 type View = { kind: 'home' } | { kind: 'card'; card: Card } | { kind: 'category'; cat: Category };
 
@@ -39,7 +41,7 @@ export function BudgetSettingsSheet({ open, onClose }: { open: boolean; onClose:
             {/* Les cartes sont maintenant des comptes (Paramètres › Budget › Comptes et cartes) */}
             {(['expense', 'income'] as const).map(kind => (
               <Section key={kind} label={kind === 'expense' ? 'Catégories de dépenses' : 'Catégories de recettes'}>
-                {categories.filter(c => c.kind === kind).map((c, i) => {
+                {categories.filter(c => c.kind === kind && !isSolo(c.id)).map((c, i) => {
                   const Icon = iconFor(c.icon);
                   return (
                     <Row key={c.id} first={i === 0} onClick={() => setView({ kind: 'category', cat: c })} dim={c.hidden}
@@ -47,7 +49,7 @@ export function BudgetSettingsSheet({ open, onClose }: { open: boolean; onClose:
                       label={c.name} detail={c.hidden ? 'Masquée' : c.subcategories.length ? `${c.subcategories.length} sous-catégories` : undefined} />
                   );
                 })}
-                <Row onClick={() => setView({ kind: 'category', cat: { id: generateId().slice(-10), kind, name: '', icon: 'Wallet', color: CATEGORY_COLORS[0], subcategories: [] } })}
+                <Row onClick={() => setView({ kind: 'category', cat: newCategory(kind) })}
                   icon={<Plus size={18} color={accent} />} label="Nouvelle catégorie" accent={accent} />
               </Section>
             ))}
@@ -136,7 +138,7 @@ function CardEditor({ card, accent, onSave, onDelete }: { card: Card; accent: st
   );
 }
 
-function CategoryEditor({ cat, accent, onSave }: { cat: Category; accent: string; onSave: (c: Category) => void }) {
+export function CategoryEditor({ cat, accent, onSave }: { cat: Category; accent: string; onSave: (c: Category) => void }) {
   const [name, setName] = useState(cat.name);
   const [icon, setIcon] = useState(cat.icon);
   const [color, setColor] = useState(cat.color);

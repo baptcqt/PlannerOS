@@ -1,28 +1,14 @@
-// Barre de navigation flottante en bas – pilule à gauche + FAB + à droite (style Structured)
-import type { ComponentType, CSSProperties } from 'react';
+// Bas de l'écran : le bouton + (et sa molette d'onglets). La barre d'onglets est une option (Paramètres › Présentation).
 import { motion } from 'framer-motion';
-import { Inbox, Settings, ListTodo, Plus, Dumbbell, Wallet } from 'lucide-react';
+import { Plus } from 'lucide-react';
+import { TABS } from './tabs';
+import { NavWheel } from './NavWheel';
 import { useBudgetStore } from '@/budget/useBudgetStore';
 import { useSportStore } from '@/sport/useSportStore';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import type { TabId } from '@/types';
 import { useHaptics } from '@/hooks/useHaptics';
-
-interface TabConfig {
-  id: TabId;
-  labelFr: string;
-  labelEn: string;
-  icon: ComponentType<{ size?: number; className?: string; style?: CSSProperties; strokeWidth?: number }>;
-}
-
-const TABS: TabConfig[] = [
-  { id: 'inbox', labelFr: 'Boîte', labelEn: 'Inbox', icon: Inbox },
-  { id: 'agenda', labelFr: 'Agenda', labelEn: 'Timeline', icon: ListTodo },
-  { id: 'sport', labelFr: 'Sport', labelEn: 'Sport', icon: Dumbbell },
-  { id: 'budget', labelFr: 'Budget', labelEn: 'Budget', icon: Wallet },
-  { id: 'settings', labelFr: 'Paramètres', labelEn: 'Settings', icon: Settings },
-];
 
 function useNav() {
   const { activeTab, setActiveTab, settings, openCreateModal, selectedDate } = useAppStore(
@@ -56,15 +42,15 @@ function useNav() {
 
 export function BottomNav() {
   const { activeTab, settings, handleTabPress, handleFabPress } = useNav();
-  const visibleTabs = TABS;
+  const bar = !!settings.tabBar;
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-40 pointer-events-none flex justify-center pb-safe rail:hidden">
-      <div className="w-full max-w-[28rem] px-4 mb-3 flex items-center gap-2.5 pointer-events-auto">
+    <div className="fixed left-0 right-0 z-40 pointer-events-none flex justify-center rail:hidden" style={{ bottom: 'var(--bar-bottom)' }}>
+      <div className={`w-full max-w-[28rem] relative flex items-center justify-end gap-2.5 ${bar ? 'px-4' : 'px-6'}`}>
         {/* Pilule de navigation gauche */}
-        <nav
+        {bar && <nav
           aria-label="Navigation principale"
-          className="flex flex-1 items-center justify-around rounded-full px-1.5 py-1.5 shadow-2xl"
+          className="pointer-events-auto flex flex-1 items-center justify-around rounded-full px-1.5 py-0.5 shadow-2xl"
           style={{
             backgroundColor: 'var(--nav-pill-bg)',
             backdropFilter: 'blur(20px)',
@@ -72,7 +58,7 @@ export function BottomNav() {
             border: '1px solid var(--border-subtle)',
           }}
         >
-          {visibleTabs.map((tab) => {
+          {TABS.map((tab) => {
             const isActive = activeTab === tab.id;
             const Icon = tab.icon;
             const label = settings.language === 'en' ? tab.labelEn : tab.labelFr;
@@ -108,23 +94,9 @@ export function BottomNav() {
               </motion.button>
             );
           })}
-        </nav>
+        </nav>}
 
-        {/* Bouton d'action flottant (FAB) à droite */}
-        <motion.button
-          type="button"
-          onClick={handleFabPress}
-          whileTap={{ scale: 0.88 }}
-          whileHover={{ scale: 1.04 }}
-          className="flex h-[58px] w-[58px] flex-shrink-0 items-center justify-center rounded-full shadow-2xl"
-          style={{
-            backgroundColor: settings.accentColor,
-            boxShadow: `0 6px 24px ${settings.accentColor}55`,
-          }}
-          aria-label={activeTab === 'budget' ? 'Ajouter une dépense' : 'Ajouter une tâche'}
-        >
-          <Plus size={28} className="text-[color:var(--on-accent)]" strokeWidth={2.5} />
-        </motion.button>
+        <NavWheel onTap={handleFabPress} label={activeTab === 'budget' ? 'Ajouter une dépense' : 'Ajouter une tâche'} />
       </div>
     </div>
   );

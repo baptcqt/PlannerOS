@@ -126,6 +126,7 @@ export function getTasksForDate(allTasks: TaskItem[], dateStr: string): TaskItem
 
   return allTasks.filter(task => {
     if (task.recurrence !== 'none' && task.excludedDates?.includes(dateStr)) return false;
+    if (task.recurrence !== 'none' && task.recurrenceEnd && dateStr > task.recurrenceEnd) return false;
     // Jours choisis : même le jour de départ doit être un jour coché
     if (task.recurrence === 'custom' && !(task.recurrenceDays ?? []).includes(dayOfWeek)) return false;
     if (task.date === dateStr) return true;
@@ -221,8 +222,14 @@ export function recurrenceWeekdays(
   return null;
 }
 
-/** Libellé lisible d'une récurrence (« Lun, Mer, Ven », « Tous les jours »…). */
-export function recurrenceLabel(task: Pick<TaskItem, 'recurrence' | 'recurrenceDays' | 'date'>): string {
+/** Libellé lisible d'une récurrence (« Lun, Mer, Ven », « Tous les jours · fin 30 juin »…). */
+export function recurrenceLabel(task: Pick<TaskItem, 'recurrence' | 'recurrenceDays' | 'date' | 'recurrenceEnd'>): string {
+  const what = rhythm(task);
+  if (task.recurrence === 'none' || !task.recurrenceEnd) return what;
+  const end = parseISO(task.recurrenceEnd);
+  return `${what} · fin ${format(end, end.getFullYear() === new Date().getFullYear() ? 'd MMM' : 'd MMM yyyy', { locale: fr })}`;
+}
+function rhythm(task: Pick<TaskItem, 'recurrence' | 'recurrenceDays' | 'date'>): string {
   const SHORT = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
   switch (task.recurrence) {
     case 'none': return 'Aucune';

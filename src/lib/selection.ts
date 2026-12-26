@@ -76,7 +76,7 @@ export function usePickGestures(ref: RefObject<HTMLElement | null>, onHold: () =
     const move = (e: PointerEvent) => { if (timer && Math.hypot(e.clientX - x, e.clientY - y) > MOVE_PX) cancel(); };
     // En sélection, toucher une ligne la choisit : ni fiche, ni « fait », ni « + » par erreur
     const click = (e: MouseEvent) => {
-      if (e.defaultPrevented) return; // fin d'un glissement vers un autre jour
+      if (e.defaultPrevented) return; // fin d'un glissement vers la file
       if (!fired && !useSelection.getState().on) return;
       e.stopPropagation();
       e.preventDefault();

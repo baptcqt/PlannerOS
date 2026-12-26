@@ -60,6 +60,22 @@ export function playCompletionSound(preset: SoundPreset = 'pop'): void {
   }
 }
 
+/** Petit cran de la molette d'onglets (l'iPhone ne laisse pas une web app vibrer pendant un geste) */
+export function playTick(n: number): void {
+  try {
+    const ctx = getAudioContext();
+    if (ctx.state === 'suspended') void ctx.resume();
+    const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
+    o.connect(g); g.connect(ctx.destination);
+    o.type = 'sine';
+    o.frequency.setValueAtTime(n ? 520 + n * 45 : 300, t);
+    o.frequency.exponentialRampToValueAtTime(n ? 260 : 180, t + 0.03);
+    g.gain.setValueAtTime(0.09, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
+    o.start(t); o.stop(t + 0.05);
+  } catch { /* pas de son */ }
+}
+
 /**
  * Son de notification doux (alerte / test)
  */

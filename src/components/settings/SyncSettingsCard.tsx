@@ -91,7 +91,7 @@ export function SyncSettingsCard({ onStatus }: { onStatus: (msg: string) => void
               Ton code (à garder secret)
             </p>
             <div className="flex items-center justify-between gap-2 mt-1">
-              <span className="font-mono text-sm font-bold tracking-wide break-all" style={{ color: 'var(--text-primary)' }}>
+              <span className="select-text font-mono text-sm font-bold tracking-wide break-all" style={{ color: 'var(--text-primary)' }}>
                 {code}
               </span>
               <button

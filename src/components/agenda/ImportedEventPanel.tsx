@@ -55,7 +55,7 @@ export function ImportedEventPanel({ task, date, onClose }: { task: TaskItem; da
         <SourceBadge task={task} size={13} /> {sourceLabel(task)} · se modifie dans {sourceLabel(task)}
       </p>
 
-      {task.notes && <p className="whitespace-pre-wrap text-sm" style={{ color: 'var(--text-secondary)' }}>{task.notes}</p>}
+      {task.notes && <p className="select-text whitespace-pre-wrap text-sm" style={{ color: 'var(--text-secondary)' }}>{task.notes}</p>}
 
       {isTrain && (
         <div className="rounded-2xl p-3.5" style={{ backgroundColor: task.trainConfirmed ? '#30D1581A' : '#FF9F0A1A' }}>

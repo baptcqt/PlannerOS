@@ -9,9 +9,10 @@ import { fr } from 'date-fns/locale';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { getTasksForDate, toLocalDateStr } from '@/lib/dateUtils';
-import { passesFilter } from '@/lib/categories';
+import { isShown } from '@/lib/categories';
 import type { TaskItem } from '@/types';
 import { useUnreadDates } from '@/hooks/useUnreadDates';
+import { WeekLetters } from './WeekStrip';
 import { NewsDot } from '@/components/common/SharedCalBadge';
 
 /** Mois rendus autour du jour choisi au départ, puis ajoutés par paquets */
@@ -20,19 +21,25 @@ const BEFORE = 3, AFTER = 9, STEP = 6, EDGE = 700;
 const monthOf = (date: string) => startOfMonth(new Date(`${date}T12:00:00`));
 const key = (m: Date) => format(m, 'yyyy-MM');
 
-export const MonthCalendar = memo(function MonthCalendar({ onPick, className = '', open = true }: { onPick: (date: string) => void; className?: string; open?: boolean }) {
+export const MonthCalendar = memo(function MonthCalendar({ onPick, className = '', open = true, heads: showHeads = true, tick = 0, onMonth }: {
+  onPick: (date: string) => void; className?: string; open?: boolean;
+  /** Lettres des jours (iPhone : déjà dans l'en-tête, communes aux deux vues) */
+  heads?: boolean;
+  /** Change à chaque appui sur « aujourd'hui » */
+  tick?: number;
+  /** Mois en haut de l'écran (yyyy-MM) */
+  onMonth?: (m: string) => void;
+}) {
   const { tasks, settings, selectedDate } = useAppStore(useShallow(s => ({ tasks: s.tasks, settings: s.settings, selectedDate: s.selectedDate })));
   const accent = settings.accentColor;
   const unread = useUnreadDates();
-  const filter = settings.agendaFilter;
+  const filter = settings.agendaHidden;
   const today = toLocalDateStr();
   const weekStartsOn: 0 | 1 = settings.firstDayOfWeek === 'monday' ? 1 : 0;
 
   // Plage de mois affichée : [first, first + count)
   const [range, setRange] = useState(() => ({ first: subMonths(monthOf(selectedDate), BEFORE), count: BEFORE + AFTER + 1 }));
   const months = useMemo(() => Array.from({ length: range.count }, (_, i) => addMonths(range.first, i)), [range]);
-  const heads = useMemo(() => eachDayOfInterval({ start: startOfWeek(range.first, { weekStartsOn }), end: endOfWeek(range.first, { weekStartsOn }) })
-    .map(d => format(d, 'EEEEE', { locale: fr }).toUpperCase()), [range.first, weekStartsOn]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   /** Hauteur avant d'ajouter des mois en haut : on recale le défilement pour que rien ne saute */
@@ -42,40 +49,85 @@ export const MonthCalendar = memo(function MonthCalendar({ onPick, className = '
   /** Le jour vient d'être touché dans le calendrier lui-même : pas besoin d'y aller */
   const pickedHere = useRef(false);
 
-  const scrollToMonth = (k: string) => {
+  const TOP = showHeads ? 30 : 0;
+  /** Défilement en cours vers un mois : un ajout de mois en haut l'interromprait, on y va alors d'un coup */
+  const flying = useRef<string | null>(null);
+  const scrollToMonth = (k: string, smooth = false) => {
     const box = scrollRef.current;
     const el = box?.querySelector<HTMLElement>(`[data-month="${k}"]`);
     if (!box || !el) return false;
-    box.scrollTop = el.offsetTop - 30;
+    const to = el.offsetTop - TOP;
+    if (!smooth || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { flying.current = null; box.scrollTop = to; return true; }
+    // Loin : on part de plus près, les mois défilent sans qu'on attende
+    if (Math.abs(to - box.scrollTop) > 1400) box.scrollTop = to - Math.sign(to - box.scrollTop) * 1400;
+    flying.current = k;
+    box.scrollTo({ top: to, behavior: 'smooth' });
     return true;
   };
   // Va au mois du jour choisi : s'il n'est pas dans la plage, on la recentre dessus
-  const showSelected = () => {
+  const showSelected = (smooth: boolean) => {
     const k = selectedDate.slice(0, 7);
-    if (scrollToMonth(k)) return;
+    if (scrollToMonth(k, smooth)) return;
     goTo.current = k;
     setRange({ first: subMonths(monthOf(selectedDate), BEFORE), count: BEFORE + AFTER + 1 });
   };
 
+  const wasOpen = useRef(false);
   // À chaque ouverture, et quand le jour change ailleurs
   useEffect(() => {
     if (!open) return;
     if (pickedHere.current) { pickedHere.current = false; return; }
-    showSelected();
+    showSelected(wasOpen.current);
+    wasOpen.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, selectedDate]);
+  }, [open, selectedDate, tick]);
+  useEffect(() => { if (!open) wasOpen.current = false; }, [open]);
 
   useLayoutEffect(() => {
     const box = scrollRef.current;
     if (!box) return;
     if (goTo.current && scrollToMonth(goTo.current)) { goTo.current = null; prepend.current = null; return; }
-    if (prepend.current !== null) { box.scrollTop += box.scrollHeight - prepend.current; prepend.current = null; }
+    if (prepend.current !== null) { box.scrollTop += box.scrollHeight - prepend.current; prepend.current = null; if (flying.current) scrollToMonth(flying.current); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [range]);
 
+  // Le rond du jour choisi glisse d'un jour à l'autre (un seul rond pour tout le calendrier)
+  const dotRef = useRef<HTMLSpanElement>(null);
+  const dotFor = useRef('');
+  useLayoutEffect(() => {
+    const box = scrollRef.current, dot = dotRef.current;
+    if (!box || !dot) return;
+    const set = () => {
+      const el = box.querySelector<HTMLElement>(`[data-day="${selectedDate}"]`);
+      if (!el) { dot.style.opacity = '0'; return; }
+      const a = el.getBoundingClientRect(), b = box.getBoundingClientRect();
+      const px = a.left - b.left, py = a.top - b.top + box.scrollTop;
+      const moves = !!dotFor.current && dotFor.current !== selectedDate && dot.style.opacity === '1';
+      if (moves) {
+        // Très loin : il arrive du bon côté au lieu de traverser des mois
+        const m = /,\s*(-?[\d.]+)px/.exec(dot.style.transform), y0 = m ? Number(m[1]) : py;
+        if (Math.abs(py - y0) > 1400) { dot.style.transition = 'none'; dot.style.transform = `translate(${px}px, ${py - Math.sign(py - y0) * 1400}px)`; void dot.offsetWidth; }
+      }
+      dot.style.transition = moves ? 'transform .55s cubic-bezier(.3,1.15,.4,1)' : 'none';
+      dot.style.transform = `translate(${px}px, ${py}px)`;
+      dot.style.opacity = '1';
+      dotFor.current = selectedDate;
+    };
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, [selectedDate, range, weekStartsOn]);
+
+  const shownMonth = useRef('');
   // Défilement sans fin : des mois en plus en approchant d'un bord
   const onScroll = () => {
     const box = scrollRef.current;
     if (!box || prepend.current !== null || goTo.current) return;
+    if (onMonth && open) {
+      const at = [...box.querySelectorAll<HTMLElement>('[data-month]')].reverse().find(m => m.offsetTop - TOP - 60 <= box.scrollTop);
+      if (at && at.dataset.month !== shownMonth.current) { shownMonth.current = at.dataset.month!; onMonth(shownMonth.current); }
+    }
     if (box.scrollTop < EDGE) {
       prepend.current = box.scrollHeight;
       setRange(r => ({ first: subMonths(r.first, STEP), count: r.count + STEP }));
@@ -89,12 +141,11 @@ export const MonthCalendar = memo(function MonthCalendar({ onPick, className = '
   const pick = useCallback((d: string) => { if (d !== selRef.current) pickedHere.current = true; onPick(d); }, [onPick]);
 
   return (
-    <div ref={scrollRef} onScroll={onScroll} className={`relative overflow-y-auto overflow-x-hidden overscroll-contain scroll-touch px-3 ${className}`} style={{ overflowAnchor: 'none' }} data-no-day-swipe aria-label="Calendrier">
+    <div ref={scrollRef} onScroll={onScroll} onTouchStart={() => { flying.current = null; }} className={`relative overflow-y-auto overflow-x-hidden overscroll-contain scroll-touch px-3 ${className}`} style={{ overflowAnchor: 'none' }} aria-label="Calendrier">
       {/* (overflowAnchor none : le recalage après ajout de mois en haut est fait à la main, comme sur Safari qui n'a pas d'ancrage) */}
+      <span ref={dotRef} aria-hidden data-day-dot className="absolute left-0 top-0 h-9 w-9 rounded-full" style={{ backgroundColor: accent, opacity: 0 }} />
       {/* Jours de la semaine, toujours visibles */}
-      <div className="sticky top-0 z-[1] grid grid-cols-7 py-1.5 text-center text-xs font-semibold" style={{ backgroundColor: 'var(--bg-app)', color: 'var(--text-secondary)' }}>
-        {heads.map((h, i) => <span key={i}>{h}</span>)}
-      </div>
+      {showHeads && <div className="sticky top-0 z-[1] py-1.5" style={{ backgroundColor: 'var(--bg-app)' }}><WeekLetters /></div>}
       {months.map(m => (
         <Month key={key(m)} month={m} weekStartsOn={weekStartsOn} tasks={tasks} filter={filter} unread={unread} routines={settings.dotsRoutines}
           selectedDate={selectedDate.slice(0, 7) === key(m) ? selectedDate : ''} today={today.slice(0, 7) === key(m) ? today : ''} accent={accent} onPick={pick} />
@@ -116,7 +167,7 @@ const Month = memo(function Month({ month, weekStartsOn, tasks, filter, unread, 
     for (const d of days) {
       if (!isSameMonth(d, month)) continue;
       const ds = toLocalDateStr(d);
-      out.set(ds, dotColors(getTasksForDate(tasks, ds).filter(t => passesFilter(t, filter)), routines));
+      out.set(ds, dotColors(getTasksForDate(tasks, ds).filter(t => isShown(t, filter)), routines));
     }
     return out;
   }, [days, month, tasks, filter, routines]);
@@ -134,8 +185,8 @@ const Month = memo(function Month({ month, weekStartsOn, tasks, filter, unread, 
           return (
             <button key={ds} type="button" onClick={() => onPick(ds)} aria-label={format(d, 'EEEE d MMMM', { locale: fr })} aria-pressed={sel}
               className="flex flex-col items-center gap-0.5 py-0.5">
-              <span className="relative flex h-9 w-9 items-center justify-center rounded-full text-[15px] font-semibold tabular-nums"
-                style={{ backgroundColor: sel ? accent : 'transparent', color: sel ? 'var(--on-accent)' : isToday ? accent : ds < realToday ? 'var(--text-secondary)' : 'var(--text-primary)', boxShadow: isToday && !sel ? `inset 0 0 0 1.5px ${accent}` : undefined }}>
+              <span data-day={ds} className="relative flex h-9 w-9 items-center justify-center rounded-full text-[15px] font-semibold tabular-nums"
+                style={{ transition: `color .14s ${sel ? '.25s' : '0s'}`, color: sel ? 'var(--on-accent)' : isToday ? 'var(--accent-ink)' : ds < realToday ? 'var(--text-secondary)' : 'var(--text-primary)', boxShadow: isToday && !sel ? `inset 0 0 0 1.5px ${accent}` : undefined }}>
                 {format(d, 'd')}
                 {unread.has(ds) && <NewsDot ring="var(--bg-app)" className="absolute right-0 top-0" />}
               </span>

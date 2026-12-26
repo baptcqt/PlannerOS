@@ -44,6 +44,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   syncCode: null,
   categories: DEFAULT_CATEGORIES,
   agendaFilter: [],
+  agendaHidden: [],
   templates: DEFAULT_TEMPLATES,
   labsEnabled: false,
 };

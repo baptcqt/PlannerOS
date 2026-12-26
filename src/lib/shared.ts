@@ -14,6 +14,7 @@ import { db } from './db';
 import { generateId, getTasksForDate, toLocalDateStr } from './dateUtils';
 import { generateSyncCode, normalizeSyncCode } from './sync';
 import { deviceOf, syncWatches } from './calendarPush';
+import { MAX_LINK, MAX_LOCATION } from './places';
 import { useAppStore } from '@/store/useAppStore';
 import type { SharedCalendar, TaskItem, TaskRecurrence } from '@/types';
 
@@ -27,8 +28,8 @@ export interface SharedRow {
 }
 
 interface Content {
-  title: string; notes: string; date: string | null; startTime: string | null; durationMinutes: number; isAllDay: boolean;
-  color: string; icon: string; recurrence: TaskRecurrence; recurrenceDays: number[]; excludedDates: string[];
+  title: string; notes: string; location?: string; link?: string; date: string | null; startTime: string | null; durationMinutes: number; isAllDay: boolean;
+  color: string; icon: string; recurrence: TaskRecurrence; recurrenceDays: number[]; recurrenceEnd?: string; excludedDates: string[];
   fixedTime: boolean; subtasks: { id: string; title: string }[];
 }
 type ChangeKind = 'title' | 'date' | 'time' | 'duration' | 'steps' | 'notes' | 'recurrence' | 'occurrence' | 'restored';
@@ -106,15 +107,15 @@ function memberId(syncCode: string, calCode: string): Promise<string> {
 
 function contentOf(t: TaskItem): Content {
   return {
-    title: t.title, notes: t.notes ?? '', date: t.date, startTime: t.isAllDay ? null : t.startTime, durationMinutes: t.durationMinutes, isAllDay: t.isAllDay,
-    color: t.color, icon: t.icon, recurrence: t.recurrence, recurrenceDays: t.recurrence === 'custom' ? [...(t.recurrenceDays ?? [])] : [],
+    title: t.title, notes: t.notes ?? '', location: t.location || undefined, link: t.link || undefined, date: t.date, startTime: t.isAllDay ? null : t.startTime, durationMinutes: t.durationMinutes, isAllDay: t.isAllDay,
+    color: t.color, icon: t.icon, recurrence: t.recurrence, recurrenceDays: t.recurrence === 'custom' ? [...(t.recurrenceDays ?? [])] : [], recurrenceEnd: t.recurrence !== 'none' ? t.recurrenceEnd || undefined : undefined,
     excludedDates: t.excludedDates ? [...t.excludedDates] : [], fixedTime: !!t.fixedTime,
     subtasks: t.subtasks.filter(s => !s.solo).map(s => ({ id: s.id, title: s.title })),
   };
 }
 const contentFrom = (d: SharedTaskData): Content => ({
-  title: d.title, notes: d.notes, date: d.date, startTime: d.startTime, durationMinutes: d.durationMinutes, isAllDay: d.isAllDay,
-  color: d.color, icon: d.icon, recurrence: d.recurrence, recurrenceDays: d.recurrenceDays, excludedDates: d.excludedDates,
+  title: d.title, notes: d.notes, location: d.location || undefined, link: d.link || undefined, date: d.date, startTime: d.startTime, durationMinutes: d.durationMinutes, isAllDay: d.isAllDay,
+  color: d.color, icon: d.icon, recurrence: d.recurrence, recurrenceDays: d.recurrenceDays, recurrenceEnd: d.recurrenceEnd || undefined, excludedDates: d.excludedDates,
   fixedTime: d.fixedTime, subtasks: d.subtasks,
 });
 const defaultAlerts = (c: Content) => (c.startTime && !c.isAllDay ? [0] : []);
@@ -128,7 +129,7 @@ function changesBetween(a: Content, b: Content, by: string, at: number): Change[
   if (a.durationMinutes !== b.durationMinutes) add('duration', String(a.durationMinutes), String(b.durationMinutes));
   if (!same(a.subtasks, b.subtasks)) add('steps');
   if (a.notes !== b.notes) add('notes');
-  if (a.recurrence !== b.recurrence || !same(a.recurrenceDays, b.recurrenceDays)) add('recurrence');
+  if (a.recurrence !== b.recurrence || !same(a.recurrenceDays, b.recurrenceDays) || a.recurrenceEnd !== b.recurrenceEnd) add('recurrence');
   const gone = b.excludedDates.filter(d => !a.excludedDates.includes(d));
   if (gone.length) add('occurrence', undefined, gone[gone.length - 1]);
   return out; // couleur, icône, horaire fixe : pas une nouveauté
@@ -165,8 +166,8 @@ function taskFrom(cal: string, d: SharedTaskData, m: Marks, old: TaskItem | unde
   return {
     ...(old ?? { energyLevel: 1 as const, source: 'user' as const, createdAt: d.createdAt }),
     id: d.id, sharedCal: cal, sharedDeleted: deletedBy,
-    title: d.title, notes: d.notes, date: d.date, startTime: d.startTime, durationMinutes: d.durationMinutes, isAllDay: d.isAllDay,
-    color: d.color, icon: d.icon, recurrence: d.recurrence, recurrenceDays: d.recurrenceDays.length ? d.recurrenceDays : undefined,
+    title: d.title, notes: d.notes, location: typeof d.location === 'string' ? d.location.slice(0, MAX_LOCATION) || undefined : undefined, link: typeof d.link === 'string' ? d.link.slice(0, MAX_LINK) || undefined : undefined, date: d.date, startTime: d.startTime, durationMinutes: d.durationMinutes, isAllDay: d.isAllDay,
+    color: d.color, icon: d.icon, recurrence: d.recurrence, recurrenceDays: d.recurrenceDays.length ? d.recurrenceDays : undefined, recurrenceEnd: typeof d.recurrenceEnd === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.recurrenceEnd) && !Number.isNaN(Date.parse(d.recurrenceEnd)) ? d.recurrenceEnd : undefined,
     excludedDates: d.excludedDates.length ? d.excludedDates : undefined, fixedTime: d.fixedTime || undefined,
     subtasks: d.subtasks.map(s => ({ ...oldSubs.get(s.id), id: s.id, title: s.title, completed: !!m.subs[s.id] })),
     completed: !!m.done, completedDates: Object.keys(m.dates),
@@ -616,7 +617,7 @@ export async function leaveCalendar(cal: SharedCalendar): Promise<void> {
     const s = useAppStore.getState();
     await s.updateSettings({
       sharedCalendars: calendars().filter(c => c.id !== cal.id),
-      agendaFilter: (s.settings.agendaFilter ?? []).filter(f => f !== `cal:${cal.id}`),
+      agendaHidden: (s.settings.agendaHidden ?? []).filter(f => f !== `cal:${cal.id}`),
     });
     await cleanup();
   });

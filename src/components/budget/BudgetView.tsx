@@ -15,6 +15,8 @@ import { iconFor } from '@/budget/icons';
 import { useBudgetStore } from '@/budget/useBudgetStore';
 import type { Category } from '@/budget/types';
 import { splitByCategory } from '@/budget/compute';
+import { PLAN_STEP } from './PlanWizard';
+import { PotRow, SoloCard } from './PotAndSolo';
 import { LateItems } from './LateItems';
 
 type Data = ReturnType<typeof useBudgetData>;
@@ -41,6 +43,11 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
   const overdraft = isCurrent && mainProj?.overdraftFrom && mainProj.gap >= 1 ? mainProj.overdraftFrom : null;
   const advancesTotal = openAdvances.reduce((a, m) => a + m.amount, 0);
 
+  // Cagnotte : elle n'entre dans la jauge que quand le budget du jour est dépassé (elle prend le relais)
+  const onPot = !!res && res.pot !== null && res.spentToday > res.dailyBudget;
+  const dayTotal = res ? (onPot ? res.leftToday + res.spentToday : res.dailyBudget) : 0;
+  const dayLeft = res ? (onPot ? res.leftToday : res.dailyBudget - res.spentToday) : 0;
+
   const pages = [
     // A — Budget du jour
     <div key="day" className="px-2 pb-1">
@@ -52,8 +59,8 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
           <p className="mt-1 text-[15px]" style={{ color: 'var(--danger-ink)' }}>Budget mensuel dépassé</p>
         </div>
       ) : (
-        <ArcGauge ratio={res.dailyBudget > 0 ? res.spentToday / res.dailyBudget : res.spentToday > 0 ? 2 : 0}
-          center={res.leftToday < 0 ? `−${euroShort(-res.leftToday)}` : euroShort(res.leftToday)} sub={res.leftToday < 0 ? 'Dépassé aujourd’hui' : 'Reste aujourd’hui'}
+        <ArcGauge ratio={dayTotal > 0 ? res.spentToday / dayTotal : res.spentToday > 0 ? 2 : 0}
+          center={dayLeft < 0 ? `−${euroShort(-dayLeft)}` : euroShort(dayLeft)} sub={dayLeft < 0 ? 'Dépassé aujourd’hui' : onPot ? 'Reste dans la cagnotte' : 'Reste aujourd’hui'}
           left={[euroShort(res.spentToday), "Dépensé aujourd'hui"]} right={[euroShort(res.dailyBudget), 'Budget du jour']}
           onClick={() => { vibrateLight(); ui({ today: true }); }} />
       )}
@@ -70,8 +77,8 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
     </div>,
     // C — Dépenses fixes : payées / prévues (couleur neutre, ce n'est pas une alerte)
     <div key="fixed" className="px-2 pb-1">
-      {!res ? <NoPlan onPlan={() => onPlan(2)} accent={accent} month={month} /> : res.plannedFixed <= 0 && res.fixedSpent <= 0 ? (
-        <button type="button" onClick={() => onPlan(2)} className="w-full py-16 text-center text-[16px] font-semibold" style={{ color: 'var(--text-secondary)' }}>Aucune dépense fixe prévue · en ajouter</button>
+      {!res ? <NoPlan onPlan={() => onPlan(PLAN_STEP.fixed)} accent={accent} month={month} /> : res.plannedFixed <= 0 && res.fixedSpent <= 0 ? (
+        <button type="button" onClick={() => onPlan(PLAN_STEP.fixed)} className="w-full py-16 text-center text-[16px] font-semibold" style={{ color: 'var(--text-secondary)' }}>Aucune dépense fixe prévue · en ajouter</button>
       ) : (
         <ArcGauge neutral ratio={res.plannedFixed > 0 ? res.fixedSpent / res.plannedFixed : 1}
           center={euroShort(Math.max(0, res.plannedFixed - res.fixedSpent))} sub="Reste à payer"
@@ -121,6 +128,8 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
 
       {res && <LateItems items={res.late} categories={categories} />}
 
+      {res && res.pot !== null && isCurrent && inMonth && !monthOver && <PotRow res={res} month={month} today={today} />}
+
       {isCurrent && (advancesTotal > 0 || all.some(m => m.advance)) && (
         <button type="button" onClick={() => ui({ txList: { title: 'Avances à récupérer', month, advance: true } })}
           className="flex w-full items-center gap-3 rounded-2xl p-3.5 text-left" style={{ backgroundColor: 'var(--bg-card)' }}>
@@ -138,8 +147,8 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
           <p className="px-1 pb-2 text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>Budget du mois prévu{period ? <span className="font-normal" style={{ color: 'var(--text-secondary)' }}> · {period}</span> : null}</p>
           <div className="grid grid-cols-2 gap-2">
             {([
-              ['Variable', res?.variableBudget ?? Object.values(plan.budgets).reduce((a, b) => a + (b || 0), 0), 3],
-              ['Fixes', res?.plannedFixed ?? plan.fixed.reduce((a, l) => a + l.amount, 0), 2],
+              ['Variable', res?.variableBudget ?? Object.values(plan.budgets).reduce((a, b) => a + (b || 0), 0), PLAN_STEP.budget],
+              ['Fixes', res?.plannedFixed ?? plan.fixed.reduce((a, l) => a + l.amount, 0), PLAN_STEP.fixed],
             ] as const).map(([label, v, step]) => (
               <button key={label} type="button" onClick={() => { vibrateLight(); onPlan(step); }} className="rounded-xl px-3 py-2.5 text-left" style={{ backgroundColor: 'var(--bg-secondary)' }}>
                 <span className="flex items-center justify-between text-[13px]" style={{ color: 'var(--text-secondary)' }}>{label}<Pencil size={13} /></span>
@@ -151,7 +160,7 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
       )}
 
       </div>
-      <CategoryBoard data={data} month={month} accent={accent} />
+      {plan?.solo ? <SoloCard data={data} month={month} /> : <CategoryBoard data={data} month={month} accent={accent} />}
       {!res && list.length === 0 && (
         <p className="py-6 text-center text-[15px]" style={{ color: 'var(--text-secondary)' }}>Touche + pour noter une dépense.</p>
       )}

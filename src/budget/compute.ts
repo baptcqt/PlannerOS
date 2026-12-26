@@ -2,7 +2,7 @@
 // Le solde saisi dans le plan inclut déjà tout ce qui est daté avant le jour de départ :
 // ces mouvements et lignes prévues ne sont donc jamais recomptés.
 import { getDaysInMonth } from 'date-fns';
-import type { MonthPlan, Movement, PlanLine } from './types';
+import { isSolo, type MonthPlan, type Movement, type PlanLine } from './types';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -53,6 +53,12 @@ export interface MonthResult {
   spentToday: number;
   leftToday: number;
   bonus: number;
+  /** Budget des jours suivants (différent de dailyBudget seulement le jour d'un lissage manuel) */
+  nextDaily: number;
+  /** Mode cagnotte : ce qu'elle contient encore maintenant ; null en mode lissé */
+  pot: number | null;
+  /** Nouveau budget par jour si on lisse la cagnotte maintenant ; null si rien à lisser */
+  smoothTo: number | null;
   variableSpent: number;
   offBudgetSpent: number;
   advances: number;
@@ -87,8 +93,37 @@ export const dateInMonth = (month: string, day: number) => {
 /** Une ligne prévue est-elle saisie ? Même catégorie et (même libellé ou montant à ±15 %) */
 function match(line: PlanLine, pool: Movement[]) {
   const t = line.title?.trim().toLowerCase();
+  // Passage avec / sans catégories en cours de mois : le libellé fait foi, la catégorie ne se compare plus
+  const loose = (m: Movement) => m.categoryId !== line.categoryId && (isSolo(m.categoryId) || isSolo(line.categoryId));
+  const named = t && pool.find(m => loose(m) && m.title?.trim().toLowerCase() === t);
+  if (named) return named;
   return pool.find(m => m.categoryId === line.categoryId &&
-    ((t && m.title?.trim().toLowerCase() === t) || Math.abs(m.amount - line.amount) <= line.amount * 0.15));
+    ((t && m.title?.trim().toLowerCase() === t) || (!(isSolo(line.categoryId) && t && m.title) && Math.abs(m.amount - line.amount) <= line.amount * 0.15)));
+}
+
+/**
+ * Mode cagnotte, rejoué jour par jour depuis le début (une dépense corrigée après coup recalcule donc tout).
+ * `days` : jours de la période ; `spent` : dépensé par jour, le dernier étant aujourd'hui (pas encore fini).
+ */
+export function replayPot(budget: number, days: number, spent: number[], smoothed: Map<number, number>) {
+  let left = budget, daily = budget / days, pot = 0, today = daily;
+  for (let i = 0; i < spent.length; i++) {
+    const rem = days - i;
+    today = daily;
+    const at = smoothed.get(i);
+    if (at !== undefined && rem > 1) {
+      const all = Math.max(0, left / rem);
+      pot = 0;
+      // Déjà dépensé plus que le nouveau budget au moment de lisser : aujourd'hui s'arrête là, la cagnotte va aux jours suivants
+      if (at <= all) today = daily = all;
+      else { today = Math.min(at, Math.max(0, left)); daily = Math.max(0, (left - at) / (rem - 1)); }
+    }
+    if (i === spent.length - 1) break;
+    left -= spent[i];
+    pot = left - daily * (rem - 1);
+    if (pot < 0.005) { daily = Math.max(0, left / (rem - 1)); pot = 0; }
+  }
+  return { today, daily, pot, left };
 }
 
 // Le solde réel des comptes, le découvert et les prélèvements de carte viennent des comptes (voir accounts.ts :
@@ -146,11 +181,20 @@ export function computeMonth(plan: MonthPlan, movements: Movement[], today: stri
   // Budget du jour glissant : ce qui reste réellement de l'enveloppe ÷ jours restants (aujourd'hui compris).
   // Un jour passé sans dépense n'est pas « consommé » : son argent se répartit sur les jours suivants.
   const remainingDays = Math.max(daysFromStart - elapsed, 1);
-  const dailyBudget = Math.max(0, (variableBudget - spentBefore) / remainingDays);
+  const smoothDaily = Math.max(0, (variableBudget - spentBefore) / remainingDays);
+  const potMode = plan.mode === 'pot';
+  const potDays = potMode && inMonth && variableBudget > 0
+    ? Array.from({ length: elapsed + 1 }, (_, i) => variable.filter(m => day(m.date) === startDay + i).reduce((a, m) => a + m.amount, 0)) : null;
+  const run = potDays && replayPot(variableBudget, daysFromStart, potDays, new Map((plan.smoothed ?? []).filter(x => x.date >= start && x.date.startsWith(month)).map(x => [day(x.date) - startDay, x.spent])));
+  const dailyBudget = run ? run.today : smoothDaily;
+  const nextDaily = run ? run.daily : smoothDaily;
+  const pot = run ? Math.max(0, run.pot - Math.max(0, spentToday - run.today)) : potMode ? 0 : null;
+  const smoothTo = run && pot! >= 0.5 && remainingDays > 1
+    ? (spentToday <= run.left / remainingDays ? run.left / remainingDays : (run.left - spentToday) / (remainingDays - 1)) : null;
   const reduced = dailyBudget < baseDaily - 0.005; // dépenses passées au-dessus du rythme
   // Avance sur le rythme de référence (info) : ce qui n'a pas été dépensé des jours passés
   const bonus = Math.max(baseDaily * elapsed - spentBefore, 0);
-  const leftToday = dailyBudget - spentToday;
+  const leftToday = dailyBudget + (run?.pot ?? 0) - spentToday; // cagnotte comprise
   // Épargne : le hors budget du jour se prend sur l'épargne, le dépassement de l'enveloppe aussi
   const overTotal = Math.max(variableSpent - variableBudget, 0);
   const savingsNow = savingsPlanned - overTotal - offBudgetSpent;
@@ -171,7 +215,7 @@ export function computeMonth(plan: MonthPlan, movements: Movement[], today: stri
   const incomeUpcoming = pending(incomes).reduce((a, x) => a + x.line.amount, 0);
   const fixedUpcoming = pending(fixed).reduce((a, x) => a + x.line.amount, 0);
   const futureDays = todayIndex === 0 ? daysFromStart : todayIndex > n ? 0 : Math.max(n - Math.max(todayIndex, startDay - 1), 0);
-  const variableLeft = todayIndex > n ? 0 : (inMonth ? Math.max(leftToday, 0) : 0) + dailyBudget * futureDays;
+  const variableLeft = todayIndex > n ? 0 : (inMonth ? Math.max(leftToday, 0) : 0) + nextDaily * futureDays;
   const projectedEnd = moneyNow + incomeUpcoming - fixedUpcoming - variableLeft;
 
   const byCategory = splitByCategory(counted, plan.budgets, plan.strict);
@@ -195,7 +239,7 @@ export function computeMonth(plan: MonthPlan, movements: Movement[], today: stri
         for (const x of fixed) if (x.status === 'late') money -= x.line.amount;
         if (inMonth) money -= Math.max(leftToday, 0);
       }
-      money -= dailyBudget;
+      money -= nextDaily;
       series.push({ date: ds, money: r2(money), projected: true });
     }
   }
@@ -214,6 +258,7 @@ export function computeMonth(plan: MonthPlan, movements: Movement[], today: stri
     daysInMonth: n, startDate: start, todayIndex, variableBudget: r2(variableBudget), variableBudgetFromStart: r2(variableBudgetFromStart),
     plannedIncome: r2(plannedIncome), plannedFixed: r2(plannedFixed), savingsPlanned: r2(savingsPlanned), savingsNow: r2(savingsNow),
     baseDaily: r2(baseDaily), dailyBudget: r2(dailyBudget), reduced, spentToday: r2(spentToday), leftToday: r2(leftToday), bonus: r2(bonus),
+    nextDaily: r2(nextDaily), pot: pot === null ? null : r2(pot), smoothTo: smoothTo === null ? null : r2(smoothTo),
     variableSpent: r2(variableSpent), offBudgetSpent: r2(offBudgetSpent), advances: r2(advances), incomes, fixed,
     incomeSoFar: r2(incomeSoFar), expenseSoFar: r2(expenseSoFar),
     expenseSoFarByKind: Object.fromEntries(Object.entries(expenseSoFarByKind).map(([k, v]) => [k, r2(v)])) as MonthResult['expenseSoFarByKind'],

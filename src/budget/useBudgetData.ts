@@ -4,7 +4,13 @@ import { useBudgetStore, selectCategories, selectMovements, selectPlan, selectOp
 import { buildLedger, mainChecking, projectAccount, selectAccounts } from './accounts';
 import { computeMonth } from './compute';
 import { toLocalDateStr } from '@/lib/dateUtils';
-import type { MonthPlan } from './types';
+import type { Category, MonthPlan } from './types';
+
+/** Le budget d'une catégorie masquée ne compte plus (ni dans le total, ni dans le budget du jour) */
+export function effectivePlan(p: MonthPlan, categories: Category[]): MonthPlan {
+  const hidden = new Set(categories.filter(c => c.hidden).map(c => c.id));
+  return { ...p, budgets: Object.fromEntries(Object.entries(p.budgets).filter(([id]) => !hidden.has(id))), strict: p.strict.filter(id => !hidden.has(id)) };
+}
 
 /** Date du jour, mise à jour au passage de minuit (app restée ouverte) et au retour sur l'app */
 function useToday() {
@@ -26,11 +32,7 @@ export function useBudgetData(month: string) {
     const accounts = selectAccounts(items);
     const all = selectMovements(items);
     const list = all.filter(m => m.date.startsWith(month) && m.adjustDelta == null);
-    // Le budget d'une catégorie masquée ne compte plus (ni dans le total, ni dans le budget du jour)
-    const hidden = new Set(categories.filter(c => c.hidden).map(c => c.id));
-    const effective = (p: MonthPlan | null): MonthPlan | null => p && {
-      ...p, budgets: Object.fromEntries(Object.entries(p.budgets).filter(([id]) => !hidden.has(id))), strict: p.strict.filter(id => !hidden.has(id)),
-    };
+    const effective = (p: MonthPlan | null): MonthPlan | null => p && effectivePlan(p, categories);
     const plan = effective(selectPlan(items, month));
     const res = plan ? computeMonth(plan, all, today) : null;
     // Mois en cours (pour le solde prévu et le découvert, quel que soit le mois affiché)

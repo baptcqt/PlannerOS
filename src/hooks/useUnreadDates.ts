@@ -6,6 +6,6 @@ import { calFilterId } from '@/lib/categories';
 
 export function useUnreadDates(): Set<string> {
   const dates = useShared(s => s.unreadDates);
-  const filter = useAppStore(s => s.settings.agendaFilter);
-  return useMemo(() => new Set([...dates].filter(([, cals]) => !filter?.length || [...cals].some(c => filter.includes(calFilterId(c)))).map(([d]) => d)), [dates, filter]);
+  const filter = useAppStore(s => s.settings.agendaHidden);
+  return useMemo(() => new Set([...dates].filter(([, cals]) => !filter?.length || [...cals].some(c => !filter.includes(calFilterId(c)))).map(([d]) => d)), [dates, filter]);
 }

@@ -57,7 +57,7 @@ export function validZone(tz: unknown): string {
 
 interface TaskData {
   id: string; title: string; by: string; date: string; startTime: string | null; isAllDay: boolean; durationMinutes: number; notes: string;
-  recurrence: string; recurrenceDays: number[]; excludedDates: string[]; subtasks: { id: string; title: string }[];
+  recurrence: string; recurrenceDays: number[]; recurrenceEnd?: string; excludedDates: string[]; subtasks: { id: string; title: string }[];
   log: { by: string; at: number; k: string }[]; deleted?: { by: string; at: number };
 }
 interface MemberData { name: string; left?: number }
@@ -128,7 +128,7 @@ function eventsOf(before: Record<string, Before>, rows: Records): Event[] {
         out.push({ ...base, type: 'deleted', by: b.deleted.by, when: whenOf(a) });
       } else if (a.date !== b.date || start(a) !== start(b)) {
         out.push({ ...base, type: 'time', by: last('date', 'time'), when: whenOf(a, b), text: moved(a, b) });
-      } else if (a.recurrence !== b.recurrence || !same(a.recurrenceDays, b.recurrenceDays) || !same(a.excludedDates, b.excludedDates)) {
+      } else if (a.recurrence !== b.recurrence || !same(a.recurrenceDays, b.recurrenceDays) || a.recurrenceEnd !== b.recurrenceEnd || !same(a.excludedDates, b.excludedDates)) {
         out.push({ ...base, type: 'time', by: last('recurrence', 'occurrence'), when: [] });
       } else if (a.title !== b.title || a.notes !== b.notes || a.durationMinutes !== b.durationMinutes || !same(a.subtasks, b.subtasks)) {
         out.push({ ...base, type: 'edit', by: last('title', 'notes', 'duration', 'steps'), when: whenOf(b) });

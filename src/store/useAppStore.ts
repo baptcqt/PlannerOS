@@ -1,4 +1,5 @@
 // Store global Zustand – gestion d'état de l'application
+import { hiddenFromFilter } from '@/lib/categories';
 import { recoverFocusLogs, republishFocusLogs, useFocusTotals, type FocusLog } from '@/lib/focusLogs';
 import { getOverride } from '@/lib/prefs';
 import { create } from 'zustand';
@@ -9,6 +10,7 @@ import { ensureAnchors, ANCHOR_COLORS } from '@/lib/anchors';
 import { db, getSettings, saveSettings, DEFAULT_SETTINGS } from '@/lib/db';
 import { generateId, toLocalDateStr, isSubtaskDone } from '@/lib/dateUtils';
 import { isQueued, isSolo } from '@/lib/queue';
+import { mirrorDone, mirrorSteps } from '@/lib/queueLink';
 import { guessIcon, guessColor } from '@/lib/nlp';
 
 interface AppState {
@@ -125,7 +127,15 @@ const defaultDraft = (): TaskDraft => ({
 });
 
 export const useAppStore = create<AppState>()(
-  subscribeWithSelector((set, get) => ({
+  subscribeWithSelector((set, get) => {
+    /** Écritures directes, sans déclencher à nouveau les liens file ↔ agenda */
+    const patchTasks = async (list: { id: string; updates: Partial<TaskItem> }[]) => {
+      if (!list.length) return;
+      for (const p of list) await db.tasks.update(p.id, p.updates);
+      const by = new Map(list.map(p => [p.id, p.updates]));
+      set(state => ({ tasks: state.tasks.map(t => (by.has(t.id) ? { ...t, ...by.get(t.id) } : t)) }));
+    };
+    return ({
     activeTab: 'agenda',
     selectedDate: toLocalDateStr(),
     rescheduleOpen: false,
@@ -233,6 +243,8 @@ export const useAppStore = create<AppState>()(
           t.id === baseId ? { ...t, ...updates } : t
         ),
       }));
+      // Étape cochée dans la file ↔ dans l'agenda
+      if (cur && (updates.subtasks || updates.subtaskDates)) await patchTasks(mirrorSteps(get().tasks, cur, { ...cur, ...updates }));
     },
 
     deleteTask: async (id) => {
@@ -312,6 +324,8 @@ export const useAppStore = create<AppState>()(
           t.id === baseId ? { ...t, ...updates } : t
         ),
       }));
+      // Finie dans la file ↔ cochée dans l'agenda
+      await patchTasks(mirrorDone(get().tasks, baseId, date, !wasCompleted));
     },
 
     duplicateTask: async (id) => {
@@ -370,6 +384,7 @@ export const useAppStore = create<AppState>()(
         id: generateId(),
         date,
         recurrence: 'none',
+        recurrenceEnd: undefined,
         completed: series.completedDates?.includes(date) ?? false,
         completedDates: [],
         excludedDates: undefined,
@@ -401,6 +416,8 @@ export const useAppStore = create<AppState>()(
         id: original.id,
         title: original.title,
         notes: original.notes ?? '',
+        location: original.location,
+        link: original.link,
         date: original.date,
         startTime: original.startTime,
         durationMinutes: original.durationMinutes,
@@ -409,6 +426,7 @@ export const useAppStore = create<AppState>()(
         icon: original.icon,
         recurrence: original.recurrence,
         recurrenceDays: original.recurrenceDays,
+        recurrenceEnd: original.recurrenceEnd,
         alerts: original.alerts,
         energyLevel: original.energyLevel,
         subtasks: original.subtasks.filter(s => !s.solo),
@@ -473,6 +491,8 @@ export const useAppStore = create<AppState>()(
         await get().updateTask(taskDraft.id, {
           title: taskDraft.title,
           notes: taskDraft.notes,
+          location: taskDraft.location?.trim() || undefined,
+          link: taskDraft.link?.trim() || undefined,
           date: taskDraft.date,
           startTime: taskDraft.isAllDay ? null : taskDraft.startTime,
           durationMinutes: taskDraft.durationMinutes,
@@ -481,6 +501,7 @@ export const useAppStore = create<AppState>()(
           icon,
           recurrence: taskDraft.recurrence,
           recurrenceDays: taskDraft.recurrence === 'custom' ? taskDraft.recurrenceDays : undefined,
+          recurrenceEnd: taskDraft.recurrence !== 'none' && taskDraft.date ? taskDraft.recurrenceEnd : undefined,
           alerts: taskDraft.alerts,
           energyLevel: taskDraft.energyLevel,
           subtasks: keepSolo ? [{ ...orig!.subtasks[0], title: taskDraft.title }] : taskDraft.subtasks,
@@ -500,6 +521,8 @@ export const useAppStore = create<AppState>()(
         await get().addTask({
           title: taskDraft.title,
           notes: taskDraft.notes,
+          location: taskDraft.location?.trim() || undefined,
+          link: taskDraft.link?.trim() || undefined,
           date: taskDraft.date,
           startTime: taskDraft.isAllDay ? null : taskDraft.startTime,
           durationMinutes: taskDraft.durationMinutes,
@@ -510,6 +533,7 @@ export const useAppStore = create<AppState>()(
           icon,
           recurrence: taskDraft.recurrence,
           recurrenceDays: taskDraft.recurrence === 'custom' ? taskDraft.recurrenceDays : undefined,
+          recurrenceEnd: taskDraft.recurrence !== 'none' && taskDraft.date ? taskDraft.recurrenceEnd : undefined,
           alerts: taskDraft.alerts,
           energyLevel: taskDraft.energyLevel,
           subtasks: taskDraft.subtasks,
@@ -633,8 +657,11 @@ export const useAppStore = create<AppState>()(
       await get().loadTasks();
       await get().loadSettings();
 
+      // Ancien filtre « n'afficher que… » : devient la liste des calendriers décochés
+      if (get().settings.agendaFilter?.length) await get().updateSettings({ agendaHidden: hiddenFromFilter(get().settings), agendaFilter: [] });
+
       const { settings } = get();
       document.documentElement.style.setProperty('--accent-color', settings.accentColor);
     },
-  }))
+  });})
 );
