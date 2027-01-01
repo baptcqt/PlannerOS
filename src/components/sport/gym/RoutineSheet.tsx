@@ -1,6 +1,6 @@
 // Ma routine : nom, exercices dans l'ordre, séries et récup. Rien n'est gardé avant « Enregistrer ».
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Equal, Ellipsis, Link2, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Equal, Ellipsis, Link2, Plus, Trash2 } from 'lucide-react';
 import { Reorder, useDragControls } from 'framer-motion';
 import { notify } from '@/lib/notice';
 import { BottomSheet } from '../BottomSheet';
@@ -35,14 +35,14 @@ export function RoutineSheet({ draft, onClose, onSaved, z = 50 }: { draft: Routi
   const close = () => { if (dirty) setLeaving(true); else end(); };
   return (
     <BottomSheet open={!!draft} onClose={close} z={z}>
-      {draft && <Editor key={draft.id ?? 'new'} draft={draft} z={z} leaving={leaving} setLeaving={setLeaving} setDirty={setDirty} onAsk={close} onClose={end} onSaved={onSaved} />}
+      {draft && <Editor key={draft.id ?? 'new'} draft={draft} z={z} leaving={leaving} setLeaving={setLeaving} setDirty={setDirty} onClose={end} onSaved={onSaved} />}
     </BottomSheet>
   );
 }
 
-function Editor({ draft, z, leaving, setLeaving, setDirty, onAsk, onClose, onSaved }: {
+function Editor({ draft, z, leaving, setLeaving, setDirty, onClose, onSaved }: {
   draft: RoutineDraft; z: number; leaving: boolean; setLeaving: (v: boolean) => void; setDirty: (v: boolean) => void;
-  onAsk: () => void; onClose: () => void; onSaved?: (r: Routine) => void;
+  onClose: () => void; onSaved?: (r: Routine) => void;
 }) {
   const { vibrateLight, vibrateSuccess } = useHaptics();
   const [start] = useState(() => ({ name: draft.name ?? '', items: draft.items ?? [] }));
@@ -77,8 +77,7 @@ function Editor({ draft, z, leaving, setLeaving, setDirty, onAsk, onClose, onSav
   return (
     <div className="px-4 pb-10">
       <div className="flex items-center gap-2">
-        <Round label="Fermer" Icon={X} onClick={onAsk} />
-        <span className="flex-1" />
+        <span className="min-w-0 flex-1 truncate px-1 text-[22px] font-bold" style={P}>{draft.id ? 'Routine' : 'Nouvelle routine'}</span>
         {draft.id && <Round label="Plus d’actions" Icon={Ellipsis} onClick={() => setMenu(true)} />}
         <button type="button" disabled={!items.length} onClick={finish} className="min-h-[44px] rounded-full px-5 text-[16px] font-bold disabled:opacity-40"
           style={{ backgroundColor: 'var(--accent-color)', color: 'var(--on-accent)' }}>Enregistrer</button>

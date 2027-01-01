@@ -92,8 +92,14 @@ interface SportState {
 const combine = (raw: HevyWorkout[], watch: HevyWorkout[], plan: SportPlan, gym: HevyWorkout[]) => {
   // Les séances PlannerOS passent par le rapprochement avec la montre, comme celles de Hevy : une seule séance, pas deux.
   // La même séance notée aussi dans Hevy (horaires qui se chevauchent) : celle de PlannerOS compte seule.
-  const own = gym.length ? raw.filter(w => !gym.some(g => g.start_time < w.end_time && w.start_time < g.end_time)) : raw;
-  const merged = mergeWatch([...gym, ...own], watch);
+  // Ses photos, elles, suivent.
+  const same = (g: HevyWorkout, w: HevyWorkout) => g.start_time < w.end_time && w.start_time < g.end_time;
+  const own = gym.length ? raw.filter(w => !gym.some(g => same(g, w))) : raw;
+  const mine = gym.map(g => {
+    const more = raw.filter(w => w.media?.length && same(g, w)).flatMap(w => w.media!);
+    return more.length ? { ...g, media: [...(g.media ?? []), ...more] } : g;
+  });
+  const merged = mergeWatch([...mine, ...own], watch);
   if (!plan.manual?.length) return merged;
   return [...merged, ...plan.manual].sort((a, b) => Date.parse(b.start_time) - Date.parse(a.start_time));
 };

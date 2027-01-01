@@ -2,15 +2,14 @@
 import { parseISO } from 'date-fns';
 import type { TaskItem } from '@/types';
 import type { HevyWorkout } from '../hevy';
-import { isPlannedDate, weekSessions, type Session, type SportPlan } from '../plan';
+import { plannedType, weekSessions, type Session, type SportPlan } from '../plan';
 import { dayRoutine } from './store';
 import { isGymType, type Items, type Routine } from './types';
 
 /** Routine du jour prévu. Le type du jour décide : un appareil pas à jour a pu mettre une course à la place */
 export const plannedRoutine = (items: Items, plan: SportPlan, date: string | null): Routine | null => {
-  if (!date || !isPlannedDate(plan, date)) return null;
-  const day = parseISO(date).getDay();
-  return isGymType(plan.days[String(day)]) ? dayRoutine(items, day) : null;
+  const type = date && plannedType(plan, date);
+  return type && isGymType(type) ? dayRoutine(items, parseISO(date).getDay()) : null;
 };
 /** Jour où la séance doit se faire : celui de sa tâche si elle a été déplacée */
 export const doDate = (s: Session) => (s.task?.sportFor === s.plannedDate && s.task?.date) || s.plannedDate;

@@ -48,7 +48,7 @@ export const useSportUI = create<SportUI>((set, get) => ({
   done: () => set({ create: null, start: null }),
   openExo: (exo) => set({ exo, view: null }),
   openView: (view) => set({ view }),
-  launch: (start) => { set({ start, page: 'train' }); useAppStore.getState().setActiveTab('sport'); },
+  launch: (start) => { set({ start }); useAppStore.getState().setActiveTab('sport'); },
 }));
 /** Ce que dit le bouton + au lecteur d'écran */
 export const plusLabel = (s: Pick<SportUI, 'page' | 'tab'>) =>

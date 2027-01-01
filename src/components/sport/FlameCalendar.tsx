@@ -34,11 +34,11 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
   const today = toLocalDateStr();
   const [month, setMonth] = useState(() => startOfMonth(new Date()));
   const [picked, setPicked] = useState<string | null>(null);
-  // Hevy relié : vue « Souvenirs » (photos) et calendrier qui défile, avec les photos à la place des ronds
-  const hevy = useSportStore(s => s.connected);
+  // Hevy relié, ou des photos ajoutées ici : vue « Souvenirs » (photos) et calendrier qui défile, avec les photos à la place des ronds
   const [view, setView] = useState<'cal' | 'mem'>('cal');
   const [viewer, setViewer] = useState<string | null>(null);
   const memories = useMemo(() => memoriesOf(units), [units]);
+  const hevy = useSportStore(s => s.connected) || memories.length > 0;
   const memByDay = useMemo(() => {
     const m = new Map<string, Memory[]>();
     for (const x of memories) m.set(x.date, [...(m.get(x.date) ?? []), x]);

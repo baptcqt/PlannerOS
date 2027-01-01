@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
-import { ChevronRight, Pencil, Star, X } from 'lucide-react';
+import { ChevronRight, Pencil, Star } from 'lucide-react';
 import { toLocalDateStr } from '@/lib/dateUtils';
 import { useHaptics } from '@/hooks/useHaptics';
 import { formatMinutes, workoutDate } from '@/sport/hevy';
@@ -16,7 +16,7 @@ import { BottomSheet } from '../BottomSheet';
 import { ExoForm, type ExoDraft } from './ExoForm';
 import { LineChart } from './LineChart';
 import { SportSquare } from './StatsTab';
-import { Chip, ExoImage, H3, Round, Segment } from './ui';
+import { Chip, ExoImage, H3, Segment } from './ui';
 import { P, S, shortDate, SOFT, sportOf, useExoOf } from './kit';
 
 export function ExoSheet() {
@@ -50,7 +50,6 @@ function Detail({ id, onClose }: { id: string; onClose: () => void }) {
             <Star size={22} color={fav ? '#FFD60A' : 'var(--text-secondary)'} fill={fav ? '#FFD60A' : 'none'} />
           </button>
         )}
-        <Round label="Fermer" Icon={X} onClick={onClose} />
       </div>
       <div className="flex-shrink-0 px-4 pb-3"><Segment label="Affichage" value={tab} onChange={setTab} options={[['stats', 'Statistiques'], ['history', 'Historique']]} /></div>
       <div className="min-h-0 flex-1 overflow-y-auto scroll-touch px-4 pb-8">

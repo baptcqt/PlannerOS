@@ -7,8 +7,7 @@ import { useState, useEffect, Suspense } from 'react';
 import { lazyWithReload } from '@/lib/lazyWithReload';
 import { addDays, format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
-import {
-  X, Trash2, Copy, Inbox, Clock, Calendar, Zap,
+import { Trash2, Copy, Inbox, Clock, Calendar, Zap,
   Edit3, ChevronRight, CheckSquare, Square, Play, Minus, Plus, ArrowRight, Sparkles, Trophy, ExternalLink, BookmarkPlus, Hourglass, ListPlus, Check, Share2
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
@@ -384,17 +383,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                 </div>
               </div>
 
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.88 }}
-                onClick={onClose}
-                onPointerDown={e => e.stopPropagation()}
-                className="flex h-11 w-11 items-center justify-center rounded-full"
-                style={{ backgroundColor: 'var(--bg-secondary)' }}
-                aria-label="Fermer"
-              >
-                <X size={18} style={{ color: 'var(--text-secondary)' }} />
-              </motion.button>
+              <button type="button" onClick={onClose} className="sr-only">Fermer</button>
             </div>
             </div>
 

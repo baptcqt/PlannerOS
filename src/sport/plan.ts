@@ -27,6 +27,14 @@ export interface SportPlan {
   flameSeen?: string[];
   /** Activités ajoutées à la main (comptent comme une séance Hevy / Garmin) */
   manual?: HevyWorkout[];
+  /** Anciens jours du planning : ceux qui valaient pour les semaines d'avant `before` (lundi). Changer le planning ne réécrit pas le passé */
+  daysLog?: { before: string; days: Record<string, SportType> }[];
+  /** Règles de la flamme, chacune à partir d'un lundi. sport : seul le sport prévu compte ; day : seulement le jour prévu */
+  rules?: { from: string; sport?: boolean; day?: boolean }[];
+  /** Changer les jours ou le sport du planning remet la flamme à zéro */
+  strictPlan?: boolean;
+  /** La flamme repart de cette semaine (lundi) */
+  resetAt?: string;
   updatedAt: number;
 }
 
@@ -62,8 +70,37 @@ export function planStart(plan: SportPlan) {
   return v;
 }
 
-export function isPlannedDate(plan: SportPlan, date: string) {
-  return date >= planStart(plan) && !!plan.days[String(parseISO(date).getDay())];
+const mondayStr = (date: string) => toLocalDateStr(mondayOf(parseISO(date)));
+/** Sport prévu ce jour-là, avec le planning de l'époque */
+export function plannedType(plan: SportPlan, date: string): SportType | null {
+  if (date < planStart(plan)) return null;
+  const days = plan.daysLog?.find(x => date < x.before)?.days ?? plan.days;
+  return days[String(parseISO(date).getDay())] ?? null;
+}
+export const isPlannedDate = (plan: SportPlan, date: string) => !!plannedType(plan, date);
+
+/** Règles en vigueur la semaine de cette date */
+export const rulesAt = (plan: SportPlan, date: string) => (plan.rules?.length ? [...plan.rules].reverse().find(r => r.from <= mondayStr(date)) : undefined) ?? { from: '' };
+/** Change une règle, à partir de cette semaine */
+export function withRule(plan: SportPlan, patch: { sport?: boolean; day?: boolean }, today: string): Partial<SportPlan> {
+  const from = mondayStr(today), rest = (plan.rules ?? []).filter(r => r.from < from);
+  return { rules: [...rest, { ...rulesAt(plan, today), ...patch, from }].slice(-60) };
+}
+/** Change les jours prévus : les semaines passées gardent l'ancien planning */
+export function withDays(plan: SportPlan, days: SportPlan['days'], today: string): Partial<SportPlan> {
+  const before = mondayStr(today), log = plan.daysLog ?? [];
+  if (!Object.keys(plan.days).length && !log.length) return { days, since: today };
+  const keep = planStart(plan) < before && !log.some(x => x.before === before);
+  return { days, ...(keep ? { daysLog: [...log, { before, days: plan.days }].slice(-60) } : {}), ...(plan.strictPlan ? { resetAt: before } : {}) };
+}
+
+/** Salle et street workout : même famille. Une montre ne dit que « musculation » */
+const family = (t: SportType) => (t === 'street' ? 'gym' : t);
+const familiesOf = (w: HevyWorkout): string[] => (w.members?.length ? w.members.flatMap(familiesOf) : w.garmin && /strength|hiit/.test(w.garmin.type) ? ['gym'] : [family(inferType(w))]);
+/** Cette séance peut-elle compter pour ce jour prévu, selon les règles de sa semaine ? */
+export function canCover(plan: SportPlan, w: HevyWorkout, target: string) {
+  const r = rulesAt(plan, target), type = plannedType(plan, target);
+  return !(r.day && workoutDate(w) !== target) && !(r.sport && type && !familiesOf(w).includes(family(type)));
 }
 
 /** Tâche de l'agenda liée à une séance prévue : planifiée exprès, sinon tâche sport de ce jour */
@@ -82,11 +119,11 @@ export function assignWorkouts(plan: SportPlan, workouts: HevyWorkout[]) {
   const sorted = [...workouts].sort((a, b) => a.start_time.localeCompare(b.start_time));
   for (const w of sorted) {
     const d = workoutDate(w);
-    if (isPlannedDate(plan, d) && !byPlanned.has(d)) { byPlanned.set(d, w); used.add(w.id); }
+    if (isPlannedDate(plan, d) && !byPlanned.has(d) && canCover(plan, w, d)) { byPlanned.set(d, w); used.add(w.id); }
   }
   for (const w of sorted) {
     const target = plan.matches[w.id];
-    if (!used.has(w.id) && target && !byPlanned.has(target)) { byPlanned.set(target, w); used.add(w.id); }
+    if (!used.has(w.id) && target && !byPlanned.has(target) && canCover(plan, w, target)) { byPlanned.set(target, w); used.add(w.id); }
   }
   return { byPlanned, used };
 }
@@ -96,7 +133,8 @@ export function dayStates(plan: SportPlan, workouts: HevyWorkout[], dates: strin
   const workoutDays = new Set(workouts.map(workoutDate));
   const out: Record<string, DayState> = {};
   for (const d of dates) {
-    if (workoutDays.has(d)) out[d] = 'done';
+    // (jour prévu où l'on a fait un autre sport, si les règles ne l'acceptent pas : la séance reste à faire)
+    if (workoutDays.has(d) && (byPlanned.has(d) || !isPlannedDate(plan, d))) out[d] = 'done';
     else if (!isPlannedDate(plan, d)) out[d] = 'none';
     else if (byPlanned.has(d)) out[d] = 'moved';
     else out[d] = d < today ? 'missed' : 'planned';
@@ -129,8 +167,8 @@ export function weekSessions(plan: SportPlan, workouts: HevyWorkout[], tasks: Ta
   const { byPlanned, used } = assignWorkouts(plan, workouts);
   const sessions: Session[] = [];
   for (const d of dates) {
-    if (!isPlannedDate(plan, d)) continue;
-    const type = plan.days[String(parseISO(d).getDay())];
+    const type = plannedType(plan, d);
+    if (!type) continue;
     const w = byPlanned.get(d) ?? null;
     const task = taskForPlanned(tasks, d);
     sessions.push({
@@ -179,14 +217,17 @@ export function pendingMatches(plan: SportPlan, workouts: HevyWorkout[], tasks: 
     }
     const covered = assignWorkouts({ ...plan, matches }, workouts).byPlanned;
     // Séance replanifiée exprès ce jour-là : rattachement automatique
-    const resched = tasks.find(t => t.sportFor && t.date === d && !covered.has(t.sportFor));
+    const resched = tasks.find(t => t.sportFor && t.date === d && !covered.has(t.sportFor) && canCover(plan, w, t.sportFor));
     if (resched?.sportFor) { matches[w.id] = auto[w.id] = resched.sportFor; continue; }
     const week = weekDates(mondayOf(parseISO(d)));
-    const missed = week.filter(p => p < d && isPlannedDate(plan, p) && !covered.has(p));
+    const missed = week.filter(p => p < d && isPlannedDate(plan, p) && !covered.has(p) && canCover(plan, w, p));
     if (missed.length) { question = { workout: w, target: missed[0], missed: true }; break; }
     const next = Array.from({ length: 7 }, (_, i) => toLocalDateStr(addDays(parseISO(d), i + 1)))
-      .find(p => isPlannedDate(plan, p) && !covered.has(p));
+      .find(p => isPlannedDate(plan, p) && !covered.has(p) && canCover(plan, w, p));
     if (next) { question = { workout: w, target: next, missed: false }; break; }
+    // Les règles l'empêchent peut-être de compter : on ne note rien, au cas où elles changeraient
+    const r = rulesAt(plan, d);
+    if (r.day || r.sport) continue;
     matches[w.id] = auto[w.id] = null; // rien à remplacer : séance en plus
   }
   if (!question) question = jokerQuestion({ ...plan, matches }, workouts, today);
@@ -222,9 +263,9 @@ export function jokerQuestion(plan: SportPlan, workouts: HevyWorkout[], _today: 
   if (!p.total || !missing.length) return null;
   const { used } = assignWorkouts(plan, workouts);
   const extra = workouts
-    .filter(w => !used.has(w.id) && isSubstantial(w) && dates.includes(workoutDate(w)))
+    .filter(w => !used.has(w.id) && isSubstantial(w) && dates.includes(workoutDate(w)) && missing.some(d => canCover(plan, w, d)))
     .sort((a, b) => ((b.garmin ?? b.watch)?.calories ?? 0) - ((a.garmin ?? a.watch)?.calories ?? 0))[0];
-  return extra ? { workout: extra, target: missing[0], missed: true, bonus: true, week, pieces: { count: p.count, total: p.total } } : null;
+  return extra ? { workout: extra, target: missing.find(d => canCover(plan, extra, d))!, missed: true, bonus: true, week, pieces: { count: p.count, total: p.total } } : null;
 }
 
 /** Semaine en feu : toutes les pièces prévues obtenues (sans planning cette semaine-là : au moins une séance) */
@@ -232,7 +273,7 @@ export function weekLit(plan: SportPlan, units: HevyWorkout[], monday: string) {
   const dates = weekDates(parseISO(monday));
   const p = weekPieces(plan, units, dates);
   if (p.total > 0) return p.count === p.total;
-  if (Object.keys(plan.days).length && monday >= toLocalDateStr(mondayOf(parseISO(planStart(plan))))) return false;
+  if ((Object.keys(plan.days).length || plan.daysLog?.length) && monday >= toLocalDateStr(mondayOf(parseISO(planStart(plan))))) return false;
   return units.some(w => dates.includes(workoutDate(w)));
 }
 
@@ -242,7 +283,7 @@ export function flame(plan: SportPlan, units: HevyWorkout[], today: string) {
   const lit = weekLit(plan, units, monday);
   let cursor = lit ? parseISO(monday) : addDays(parseISO(monday), -7);
   let count = 0;
-  for (let i = 0; i < 520 && weekLit(plan, units, toLocalDateStr(cursor)); i++) { count++; cursor = addDays(cursor, -7); }
+  for (let i = 0; i < 520 && toLocalDateStr(cursor) >= (plan.resetAt ?? '') && weekLit(plan, units, toLocalDateStr(cursor)); i++) { count++; cursor = addDays(cursor, -7); }
   return { lit, count };
 }
 
@@ -250,7 +291,7 @@ export function flame(plan: SportPlan, units: HevyWorkout[], today: string) {
 export function streakBefore(plan: SportPlan, units: HevyWorkout[], monday: string) {
   let cursor = addDays(parseISO(monday), -7);
   let count = 0;
-  for (let i = 0; i < 520 && weekLit(plan, units, toLocalDateStr(cursor)); i++) { count++; cursor = addDays(cursor, -7); }
+  for (let i = 0; i < 520 && toLocalDateStr(cursor) >= (plan.resetAt ?? '') && weekLit(plan, units, toLocalDateStr(cursor)); i++) { count++; cursor = addDays(cursor, -7); }
   return count;
 }
 

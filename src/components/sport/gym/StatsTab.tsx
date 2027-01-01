@@ -1,6 +1,6 @@
 // Carnet › Statistiques : répartition musculaire, puis chaque exercice (favoris d'abord). Course et vélo y ont aussi leur ligne.
 import { useMemo, useState } from 'react';
-import { ChartLine, ChevronRight, Star, X } from 'lucide-react';
+import { ChartLine, ChevronRight, Star } from 'lucide-react';
 import { toLocalDateStr } from '@/lib/dateUtils';
 import { useHaptics } from '@/hooks/useHaptics';
 import { formatMinutes } from '@/sport/hevy';
@@ -14,7 +14,7 @@ import { useSportUI } from '@/sport/gym/ui';
 import { BottomSheet } from '../BottomSheet';
 import { Radar } from './Radar';
 import { Spark } from './LineChart';
-import { Empty, ExoImage, H3, Round, Segment, Tile } from './ui';
+import { Empty, ExoImage, H3, Segment, Tile } from './ui';
 import { CARD, P, S, SOFT, sportOf, useExoOf } from './kit';
 
 export function SportSquare({ kind, size = 44 }: { kind: 'run' | 'bike'; size?: number }) {
@@ -66,12 +66,12 @@ export function StatsTab() {
           );
         })}
       </div>
-      <BottomSheet open={open} onClose={() => setOpen(false)}><Balance onClose={() => setOpen(false)} /></BottomSheet>
+      <BottomSheet open={open} onClose={() => setOpen(false)}><Balance /></BottomSheet>
     </div>
   );
 }
 
-function Balance({ onClose }: { onClose: () => void }) {
+function Balance() {
   const workouts = useSportStore(s => s.workouts);
   const exoOf = useExoOf();
   const [period, setPeriod] = useState<Period>('30');
@@ -82,8 +82,7 @@ function Balance({ onClose }: { onClose: () => void }) {
   return (
     <div className="px-4 pb-8">
       <div className="mb-3 flex items-center">
-        <Round label="Fermer" Icon={X} onClick={onClose} />
-        <h2 className="flex-1 pr-11 text-center text-[20px] font-bold" style={P}>Répartition musculaire</h2>
+        <h2 className="flex-1 px-1 text-[22px] font-bold" style={P}>Répartition musculaire</h2>
       </div>
       <Segment label="Période" value={period} onChange={setPeriod} options={PERIODS} />
       <div className="mt-5"><Radar now={now.points} before={before.points} scale={scaleOf(now.points, before.points)} size={228} labels /></div>

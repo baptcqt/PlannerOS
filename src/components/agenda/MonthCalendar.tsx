@@ -21,10 +21,12 @@ const BEFORE = 3, AFTER = 9, STEP = 6, EDGE = 700;
 const monthOf = (date: string) => startOfMonth(new Date(`${date}T12:00:00`));
 const key = (m: Date) => format(m, 'yyyy-MM');
 
-export const MonthCalendar = memo(function MonthCalendar({ onPick, className = '', open = true, heads: showHeads = true, tick = 0, onMonth }: {
+export const MonthCalendar = memo(function MonthCalendar({ onPick, className = '', open = true, heads: showHeads = true, anchor, tick = 0, onMonth }: {
   onPick: (date: string) => void; className?: string; open?: boolean;
   /** Lettres des jours (iPhone : déjà dans l'en-tête, communes aux deux vues) */
   heads?: boolean;
+  /** iPhone : un jour de la semaine affichée par le bandeau. Sa ligne se place tout en haut, à l'endroit du bandeau */
+  anchor?: string;
   /** Change à chaque appui sur « aujourd'hui » */
   tick?: number;
   /** Mois en haut de l'écran (yyyy-MM) */
@@ -54,7 +56,8 @@ export const MonthCalendar = memo(function MonthCalendar({ onPick, className = '
   const flying = useRef<string | null>(null);
   const scrollToMonth = (k: string, smooth = false) => {
     const box = scrollRef.current;
-    const el = box?.querySelector<HTMLElement>(`[data-month="${k}"]`);
+    const month = box?.querySelector<HTMLElement>(`[data-month="${k}"]`);
+    const el = anchor ? month?.querySelector<HTMLElement>(`[data-day="${anchor}"]`)?.parentElement : month;
     if (!box || !el) return false;
     const to = el.offsetTop - TOP;
     if (!smooth || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { flying.current = null; box.scrollTop = to; return true; }
@@ -66,21 +69,22 @@ export const MonthCalendar = memo(function MonthCalendar({ onPick, className = '
   };
   // Va au mois du jour choisi : s'il n'est pas dans la plage, on la recentre dessus
   const showSelected = (smooth: boolean) => {
-    const k = selectedDate.slice(0, 7);
+    const k = (anchor ?? selectedDate).slice(0, 7);
     if (scrollToMonth(k, smooth)) return;
     goTo.current = k;
-    setRange({ first: subMonths(monthOf(selectedDate), BEFORE), count: BEFORE + AFTER + 1 });
+    setRange({ first: subMonths(monthOf(anchor ?? selectedDate), BEFORE), count: BEFORE + AFTER + 1 });
   };
 
   const wasOpen = useRef(false);
   // À chaque ouverture, et quand le jour change ailleurs
   useEffect(() => {
-    if (!open) return;
-    if (pickedHere.current) { pickedHere.current = false; return; }
+    // Avec un repère, le mois fermé suit aussi le bandeau : il est déjà en place quand on l'ouvre
+    if (!open && !anchor) return;
+    if (pickedHere.current) { pickedHere.current = false; if (open) return; }
     showSelected(wasOpen.current);
-    wasOpen.current = true;
+    wasOpen.current = open;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, selectedDate, tick]);
+  }, [open, selectedDate, anchor, tick]);
   useEffect(() => { if (!open) wasOpen.current = false; }, [open]);
 
   useLayoutEffect(() => {

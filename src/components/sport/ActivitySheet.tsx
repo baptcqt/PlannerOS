@@ -3,7 +3,7 @@
 // Rangée dans le planning sport, donc synchronisée avec le code de synchro.
 import { useEffect, useState } from 'react';
 import { addDays, parseISO } from 'date-fns';
-import { Trash2, Camera, ChevronDown, ImagePlus, X } from 'lucide-react';
+import { Trash2, ChevronDown } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 import { useSportStore } from '@/sport/useSportStore';
 import { useHaptics } from '@/hooks/useHaptics';
@@ -11,7 +11,7 @@ import { generateId, toLocalDateStr } from '@/lib/dateUtils';
 import type { HevyWorkout } from '@/sport/hevy';
 import { SPORT_TYPES, sportMeta, type SportType } from '@/sport/icons';
 import { BottomSheet } from './BottomSheet';
-import { addPhoto, usePhotoSrc } from '@/lib/photos';
+import { PhotoPicker } from './PhotoPicker';
 import { openPast } from '@/sport/gym/actions';
 import { dayRoutine, useGym } from '@/sport/gym/store';
 import { isGymType } from '@/sport/gym/types';
@@ -46,7 +46,6 @@ export function ActivitySheet() {
   const [title, setTitle] = useState('');
   /** Photos (références « photo:<id> ») : elles apparaissent dans les Souvenirs */
   const [photos, setPhotos] = useState<string[]>([]);
-  const [adding, setAdding] = useState(false);
   /** Salle ou Street workout, nouvelle séance : sa routine (null : séance libre) */
   const [rt, setRt] = useState<string | null>(null);
   const [more, setMore] = useState(false);
@@ -182,7 +181,9 @@ export function ActivitySheet() {
             {[[today, "Aujourd'hui"], [yesterday, 'Hier']].map(([d, l]) => (
               <button key={d} type="button" onClick={() => setDate(d)} aria-pressed={date === d} className="h-12 rounded-xl px-3.5 text-[15px] font-semibold" style={chip(date === d)}>{l}</button>
             ))}
-            <input type="date" value={date} max={today} onChange={e => e.target.value && setDate(e.target.value)} aria-label="Date" className={field} style={soft} />
+            <label className="flex h-12 min-w-0 items-center overflow-hidden rounded-xl" style={soft}>
+              <input type="date" value={date} max={today} onChange={e => e.target.value && setDate(e.target.value)} aria-label="Date" className="h-full min-w-0 flex-1 appearance-none bg-transparent px-2 text-center text-[16px] font-semibold outline-none" />
+            </label>
           </div>
           <div className="mt-2 grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2">
             {([['Début', time, setTime, 'Heure de début'], ['Fin', endTime, setEnd, 'Heure de fin']] as [string, string, (v: string) => void, string][]).map(([l, v, on, name]) => (
@@ -227,32 +228,7 @@ export function ActivitySheet() {
                 <textarea value={note} onChange={e => setNote(e.target.value)} rows={2} placeholder="Comment tu t'es senti…" className="block w-full resize-none rounded-xl px-3 py-3 text-[16px] outline-none" style={soft} /></label>
               <div>
                 <span className={label} style={grey}>Photos</span>
-          <div className="flex flex-wrap gap-2">
-            {photos.map(ref => (
-              <div key={ref} className="relative h-20 w-20">
-                <PhotoTile src={ref} />
-                <button type="button" aria-label="Retirer la photo" onClick={() => setPhotos(p => p.filter(x => x !== ref))}
-                  className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/80">
-                  <X size={13} color="#FFFFFF" />
-                </button>
-              </div>
-            ))}
-            {[['Photothèque', ImagePlus, false], ['Prendre', Camera, true]].map(([l, Icon, cam]) => (
-              <label key={String(l)} className="flex h-20 w-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold"
-                style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)', opacity: adding ? 0.5 : 1 }}>
-                {(() => { const I = Icon as typeof Camera; return <I size={20} color={accent} />; })()}
-                {String(l)}
-                <input type="file" accept="image/*" className="hidden" {...(cam ? { capture: 'environment' as const } : { multiple: true })}
-                  onChange={async e => {
-                    const files = [...(e.target.files ?? [])];
-                    e.target.value = '';
-                    if (!files.length) return;
-                    setAdding(true);
-                    try { for (const f of files) { const ref = await addPhoto(f); setPhotos(p => [...p, ref]); } } finally { setAdding(false); }
-                  }} />
-              </label>
-            ))}
-          </div>
+                <PhotoPicker photos={photos} onAdd={r => setPhotos(p => [...p, r])} onRemove={r => setPhotos(p => p.filter(x => x !== r))} />
               </div>
             </div>
           )}
@@ -270,9 +246,4 @@ export function ActivitySheet() {
       </div></div>
     </BottomSheet>
   );
-}
-
-function PhotoTile({ src }: { src: string }) {
-  const url = usePhotoSrc(src);
-  return url ? <img src={url} alt="" className="h-full w-full rounded-xl object-cover" /> : <div className="h-full w-full rounded-xl" style={{ backgroundColor: 'var(--bg-secondary)' }} />;
 }

@@ -1,5 +1,6 @@
 // Planning d'entraînement : jours de la semaine, type de séance et routine de chaque jour.
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { Flame } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { useSportStore } from '@/sport/useSportStore';
@@ -10,7 +11,10 @@ import { BottomSheet } from './BottomSheet';
 import { dayRoutine, setDayRoutine, useGym } from '@/sport/gym/store';
 import { isGymType } from '@/sport/gym/types';
 import { RoutineChips } from './gym/RoutineChips';
-import { RoutineTag } from './gym/ui';
+import { Big, RoutineTag, TextButton } from './gym/ui';
+import { Switch } from '@/components/common/Switch';
+import { applyGroups } from '@/sport/groups';
+import { flame, rulesAt, withDays, withRule, type SportPlan } from '@/sport/plan';
 
 // Ordre d'affichage lundi → dimanche (valeurs getDay())
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
@@ -25,18 +29,33 @@ export function PlanSheet({ open, onClose }: { open: boolean; onClose: () => voi
 
   const items = useGym(s => s.items);
 
+  // Planning verrouillé : on prévient avant de remettre la flamme à zéro (une seule fois par ouverture)
+  const workouts = useSportStore(s => s.workouts);
+  const streak = useMemo(() => (open ? flame(plan, applyGroups(workouts, plan.groups), toLocalDateStr()).count : 0), [open, plan, workouts]);
+  const [ask, setAsk] = useState<SportPlan['days'] | null>(null);
+  const change = (days: SportPlan['days'], sure = false) => {
+    if (plan.strictPlan && streak > 0 && !sure) { setAsk(days); return false; }
+    updatePlan(withDays(plan, days, toLocalDateStr()), code);
+    return true;
+  };
+  const rules = rulesAt(plan, toLocalDateStr());
+  const RULES: [string, boolean, () => void][] = [
+    ['Un autre sport compte', !rules.sport, () => updatePlan(withRule(plan, { sport: !rules.sport }, toLocalDateStr()), code)],
+    ['Rattraper un autre jour', !rules.day, () => updatePlan(withRule(plan, { day: !rules.day }, toLocalDateStr()), code)],
+    ['Changer le planning éteint la flamme', !!plan.strictPlan, () => updatePlan({ strictPlan: !plan.strictPlan }, code)],
+  ];
+
   const toggleDay = (d: number) => {
     vibrateLight();
     const days = { ...plan.days };
-    const wasEmpty = !Object.keys(days).length;
     if (days[d]) delete days[d]; // sa routine reste notée : le jour remis la retrouve
     else days[d] = Object.values(days)[0] ?? 'street';
-    updatePlan({ days, ...(wasEmpty ? { since: toLocalDateStr() } : {}) }, code);
+    change(days);
   };
 
   const setType = (d: number, t: SportType) => {
     vibrateLight();
-    updatePlan({ days: { ...plan.days, [d]: t } }, code);
+    if (plan.days[d] !== t && !change({ ...plan.days, [d]: t })) return;
     // Salle ou Street workout : ses routines s'affichent juste en dessous. Un autre sport n'en a pas
     if (isGymType(t)) return;
     if (dayRoutine(items, d)) setDayRoutine(d, null);
@@ -102,7 +121,29 @@ export function PlanSheet({ open, onClose }: { open: boolean; onClose: () => voi
             })}
           </div>
         )}
+
+        {selected.length > 0 && (
+          <div className="mt-6">
+            <h3 className="mb-2 px-1 text-sm font-semibold" style={{ color: 'var(--text-secondary)' }}>Règles de la flamme</h3>
+            <div className="rounded-2xl px-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+              {RULES.map(([label, on, toggle], i) => (
+                <div key={label} className="flex min-h-[54px] items-center gap-3" style={{ borderTop: i ? '1px solid var(--border-subtle)' : undefined }}>
+                  <span className="min-w-0 flex-1 py-2 text-[15px] font-semibold leading-tight" style={{ color: 'var(--text-primary)' }}>{label}</span>
+                  <Switch on={on} label={label} onChange={() => { vibrateLight(); toggle(); }} />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
+      <BottomSheet open={!!ask} onClose={() => setAsk(null)} size="compact" z={60}>
+        <div className="px-5 pb-6">
+          <p className="flex items-center gap-2 text-[22px] font-bold" style={{ color: 'var(--text-primary)' }}><Flame size={24} color="#FF9F0A" fill="#FF9F0A" /> Repartir à zéro ?</p>
+          <p className="mb-5 mt-2 text-[16px] leading-snug" style={{ color: 'var(--text-secondary)' }}>Changer le planning éteint ta flamme de {streak} semaine{streak > 1 ? 's' : ''}.</p>
+          <Big onClick={() => setAsk(null)}>Garder ma flamme</Big>
+          <TextButton danger onClick={() => { change(ask!, true); setAsk(null); }}>Changer quand même</TextButton>
+        </div>
+      </BottomSheet>
     </BottomSheet>
   );
 }

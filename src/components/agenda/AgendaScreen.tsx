@@ -240,19 +240,29 @@ export function AgendaScreen() {
     try { localStorage.setItem('planneros:agenda-cal', '0'); } catch { /* privé */ }
   }, [setSelectedDate]);
   const EASE = EASE_OUT_CSS;
-  // Position de la feuille (et fondu du calendrier) écrite directement dans le DOM
+  // iPhone : la ligne de cette semaine, dans le mois, est posée exactement sur le bandeau. Dès que la feuille bouge, l'une
+  // remplace l'autre : la semaine reste en place et la suite du mois apparaît dessous, sans doublon.
+  const stripRef = useRef<HTMLDivElement>(null);
+  const swapT = useRef(0);
+  const showMonth = (on: boolean) => {
+    const cb = calBoxRef.current, st = stripRef.current;
+    window.clearTimeout(swapT.current);
+    if (!cb || !st) return;
+    if (on) cb.style.setProperty('--strip-top', `${st.getBoundingClientRect().top - cb.parentElement!.getBoundingClientRect().top}px`);
+    cb.style.opacity = on ? '1' : '0'; cb.style.pointerEvents = on ? 'auto' : 'none';
+    st.style.opacity = on ? '0' : '1';
+  };
+  // Position de la feuille écrite directement dans le DOM
   const place = (y: number, animate: boolean) => {
-    const sh = sheetRef.current, cb = calBoxRef.current;
+    const sh = sheetRef.current;
     if (sh) { sh.style.transition = animate ? `transform .34s ${EASE}` : 'none'; sh.style.transform = `translate3d(0,${y}px,0)`; }
-    if (cb) {
-      cb.style.transition = animate ? `opacity .3s ${EASE}` : 'none';
-      cb.style.opacity = String(Math.min(1, y / (calTarget * 0.7)));
-      cb.style.pointerEvents = y > 0 ? 'auto' : 'none';
-    }
+    if (y > 0) showMonth(true);
+    else if (animate) { window.clearTimeout(swapT.current); swapT.current = window.setTimeout(() => showMonth(false), 340); }
+    else showMonth(false);
   };
   useLayoutEffect(() => { if (!rail) place(phoneOpen ? calTarget : 0, true); else if (sheetRef.current) sheetRef.current.style.transform = ''; },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [phoneOpen, calTarget, rail]);
+    [phoneOpen, calTarget, rail, calMounted]);
   const handleDrag = useRef<{ y: number; base: number; moved: boolean; last: number; lastT: number; v: number; cur: number; raf: number } | null>(null);
   // (servent à la poignée, et au glissé vers le bas depuis « Toute la journée »)
   const sheetStart = (y: number, t: number) => {
@@ -500,7 +510,7 @@ export function AgendaScreen() {
   const [stripMid, setStripMid] = useState<string | null>(null);
   const [calMonth, setCalMonth] = useState<string | null>(null);
   useEffect(() => { setCalMonth(null); }, [selectedDate, calView, todayTick]);
-  const titleDate = parseISO(calView ? (calMonth ? `${calMonth}-01` : selectedDate) : stripMid ?? selectedDate);
+  const titleDate = parseISO(calView ? (calMonth ? `${calMonth}-01` : stripMid ?? selectedDate) : stripMid ?? selectedDate);
 
   const allDayOrUnscheduled = dayTasks.filter(t => (t.startTime === null || t.isAllDay) && isShown(t, filter));
   const isTodaySelected = selectedDate === todayStr;
@@ -615,7 +625,7 @@ export function AgendaScreen() {
   }, []);
 
   return (
-    <div className="flex h-full flex-col" style={{ backgroundColor: 'var(--bg-app)' }}>
+    <div className="relative flex h-full flex-col" style={{ backgroundColor: 'var(--bg-app)' }}>
       {/* En-tête Calendrier */}
       <div className="flex-shrink-0 px-4 pt-safe pb-1">
         <div className="flex items-center justify-between mb-2">
@@ -663,10 +673,10 @@ export function AgendaScreen() {
         )}
 
         {/* Lettres des jours, puis la semaine : mêmes colonnes que le mois, juste au-dessus des tâches.
-            Vue mois : le bandeau se replie en fondu (CSS seul, le contenu reste monté) ; sur iPhone les lettres ne bougent pas */}
+            Vue mois : sur iPad le bandeau se replie en fondu ; sur iPhone il garde sa place, le mois se pose dessus (showMonth) */}
         <div className="-mx-1">
           {!rail && <WeekLetters className="pb-1" />}
-          <div aria-hidden={calView || undefined} inert={calView || undefined} style={{
+          <div ref={stripRef} data-strip aria-hidden={calView || undefined} inert={calView || undefined} style={!rail ? undefined : {
             display: 'grid', gridTemplateRows: calView ? '0fr' : '1fr', opacity: calView ? 0 : 1,
             transition: 'grid-template-rows .34s cubic-bezier(.22,.9,.24,1), opacity .26s ease',
           }}>
@@ -675,14 +685,16 @@ export function AgendaScreen() {
         </div>
       </div>
 
-      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rail:flex-row rail:gap-3 rail:overflow-visible">
-      {/* Vue calendrier : sous la feuille (iPhone, en fondu) ou à gauche (iPad) */}
-      {rail ? (calView && (
-        <MonthCalendar onPick={setSelectedDate} tick={todayTick} onMonth={setCalMonth} className="w-[min(26rem,44%)] flex-shrink-0 pb-10" />
-      )) : calMounted && (
-        <div ref={calBoxRef} className="absolute inset-x-0 top-0" style={{ height: calTarget, opacity: phoneOpen ? 1 : 0, pointerEvents: phoneOpen ? 'auto' : 'none' }}>
-          <MonthCalendar onPick={pickDay} open={phoneOpen} heads={false} tick={todayTick} onMonth={setCalMonth} className="h-full pb-2" />
+      {/* Vue calendrier : sous la feuille (iPhone) ou à gauche (iPad). Arrive invisible : il se prépare pendant qu'on regarde la journée, seul showMonth le montre */}
+      {!rail && calMounted && (
+        <div ref={calBoxRef} data-month-box className="absolute inset-x-0" style={{ opacity: 0, pointerEvents: 'none', top: 'var(--strip-top, 0px)', height: `calc(${calTarget}px + 62px)`, backgroundColor: 'var(--bg-app)' }}>
+          <MonthCalendar onPick={pickDay} open={phoneOpen} heads={false} anchor={stripMid ?? selectedDate} tick={todayTick} onMonth={setCalMonth} className="h-full pb-2" />
         </div>
+      )}
+      {/* (iPhone : la zone laisse passer les touches vers le mois, seule la feuille les prend) */}
+      <div className="pointer-events-none relative flex min-h-0 flex-1 flex-col overflow-hidden rail:flex-row rail:gap-3 rail:overflow-visible [&>*]:pointer-events-auto">
+      {rail && calView && (
+        <MonthCalendar onPick={setSelectedDate} tick={todayTick} onMonth={setCalMonth} className="w-[min(26rem,44%)] flex-shrink-0 pb-10" />
       )}
       {/* Feuille des tâches : sa poignée se glisse (bas = calendrier, haut = vue classique) */}
       <div ref={sheetRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-t-[28px] will-change-transform" style={{ backgroundColor: 'var(--bg-card)' }}>

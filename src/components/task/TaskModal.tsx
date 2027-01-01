@@ -4,7 +4,7 @@ import { DetailsStep } from './DetailsStep';
 import { onColor } from '@/lib/contrast';
 import { motion, AnimatePresence, useDragControls } from 'framer-motion';
 import { useState, useEffect, useRef } from 'react';
-import { Check, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
@@ -250,17 +250,7 @@ export function TaskModal() {
             >
               <div className="mx-auto mb-1.5 h-1 w-10 rounded-full bg-white/50" aria-hidden />
               <div className="flex items-center justify-between mb-2.5">
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.88 }}
-                  onClick={closeModal}
-                  onPointerDown={e => e.stopPropagation()}
-                  className="flex h-11 w-11 items-center justify-center rounded-full"
-                  style={{ backgroundColor: 'rgba(0,0,0,0.28)' }}
-                  aria-label="Fermer"
-                >
-                  <X size={18} color="#FFFFFF" />
-                </motion.button>
+                <span className="w-11"><button type="button" onClick={closeModal} className="sr-only">Fermer</button></span>
 
                 <span className="text-xs font-semibold uppercase tracking-wider opacity-85">
                   {taskDraft.id ? 'Modifier' : 'Nouvelle tâche'} · {taskModalStep}/2

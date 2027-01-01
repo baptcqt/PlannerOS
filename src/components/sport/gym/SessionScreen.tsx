@@ -147,6 +147,7 @@ function Page({ slot, l }: { slot: Slot; l: Live }) {
     if (direct) { useLive.getState().show(null); return; }
     if (changed && stats.all) setAsk('quit'); else useLive.getState().drop('draft');
   };
+  const setPhotos = (f: (refs: string[]) => string[]) => patch(x => ({ ...x, media: f((x.media ?? []).map(m => m.url)).map(url => ({ type: 'image', url })) }));
   const save = () => { if (direct || !stats.done) setAsk('finish'); else finishSession(l); };
 
   return (
@@ -198,7 +199,7 @@ function Page({ slot, l }: { slot: Slot; l: Live }) {
       ]} />
       <SupersetSheet list={l.exos.map(e => ({ id: e.k, ex: e.ex, name: e.name, ss: e.ss }))} at={linking ? l.exos.findIndex(e => e.k === linking) : -1} z={55} onClose={() => setLinking(null)}
         onSave={others => { const k = linking!; patch(linkExos(k, others.map(o => l.exos[o].k))); setUpNext(null); }} />
-      <FinishSheet l={l} open={ask === 'finish'} onClose={() => setAsk(null)} onSave={() => { if (finishSession(l)) setAsk(null); }} onQuit={() => { setAsk(null); giveUp(l); }} />
+      <FinishSheet onPhotos={setPhotos} l={l} open={ask === 'finish'} onClose={() => setAsk(null)} onSave={() => { if (finishSession(l)) setAsk(null); }} onQuit={() => { setAsk(null); giveUp(l); }} />
       <QuitSheet l={l} open={ask === 'quit'} onClose={() => setAsk(null)} onQuit={() => { setAsk(null); if (direct) giveUp(l); else useLive.getState().drop('draft'); }} />
     </div>
   );
@@ -327,7 +328,7 @@ export function LiveBar({ raised }: { raised: boolean }) {
   if (!l || open) return null;
   const left = l.rest ? Math.ceil((l.rest.until - now) / 1000) : 0;
   return (
-    <div className={`pointer-events-none fixed inset-x-0 z-40 flex justify-center px-3 rail:left-[88px] ${raised ? 'mb-[64px] rail:mb-0' : ''}`} style={{ bottom: 'calc(var(--bar-bottom) + 64px)' }}>
+    <div data-live-bar className={`pointer-events-none fixed inset-x-0 z-40 flex justify-center px-3 rail:left-[88px] ${raised ? 'mb-[64px] rail:mb-0' : ''}`} style={{ bottom: 'calc(var(--bar-bottom) + 64px)' }}>
       <div className="glass glass-solid pointer-events-auto flex min-h-[60px] w-full max-w-[28rem] items-center gap-3 rounded-3xl py-2 pl-4 pr-2">
         <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: GREEN }} />
         <div className="min-w-0 flex-1">

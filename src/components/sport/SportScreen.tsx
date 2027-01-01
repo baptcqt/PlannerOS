@@ -13,7 +13,7 @@ import { useSportStore } from '@/sport/useSportStore';
 import { generateId, toLocalDateStr } from '@/lib/dateUtils';
 import { formatMinutes, workoutDate, workoutStats, type HevyWorkout } from '@/sport/hevy';
 import {
-  assignWorkouts, dayStates, inferType, isPlannedDate, mondayOf, pendingMatches, taskForPlanned, weekDates, weekSessions, type Session,
+  assignWorkouts, dayStates, inferType, isPlannedDate, mondayOf, pendingMatches, plannedType, taskForPlanned, weekDates, weekSessions, type Session,
   planStart, streakBefore, weekLit,
 } from '@/sport/plan';
 import { sportMeta } from '@/sport/icons';
@@ -312,7 +312,7 @@ export function SportScreen() {
   // Titre proposé pour un regroupement : celui de la séance prévue ce jour-là
   const defaultTitle = (s: GroupSuggestion) => {
     const d = workoutDate(s.members[0]);
-    if (isPlannedDate(plan, d)) return taskForPlanned(tasks, d)?.title ?? sportMeta(plan.days[String(parseISO(d).getDay())]).title;
+    if (isPlannedDate(plan, d)) return taskForPlanned(tasks, d)?.title ?? sportMeta(plannedType(plan, d)!).title;
     return s.members.find(m => !m.garmin)?.title ?? s.members[0].title;
   };
   const acceptGroup = (s: GroupSuggestion, title: string) => {

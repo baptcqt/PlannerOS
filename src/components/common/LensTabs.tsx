@@ -19,6 +19,8 @@ export function LensTabs<T extends string>({ items, value, onChange }: { items: 
   const width = items.length * TAB + 2 * PAD;
   const centre = (i: number) => PAD + TAB * (i + 0.5);
   const index = Math.max(0, items.findIndex(x => x[0] === value));
+  const now = useRef(index);
+  useEffect(() => { now.current = index; });
   const press = useRef<{ id: number; over: number } | null>(null);
 
   // Centre de la loupe, et à quel point elle est sortie (0 : pastille posée, 1 : loupe)
@@ -52,7 +54,10 @@ export function LensTabs<T extends string>({ items, value, onChange }: { items: 
     out.set(0);
     const i = keep ? p.over : index;
     goal.set(centre(i));
-    if (i !== index) onChange(items[i][0]);
+    if (i === index) return;
+    onChange(items[i][0]);
+    // La page peut ne pas changer (une séance en cours s'ouvre par-dessus) : la loupe retourne à sa place
+    window.setTimeout(() => { if (!press.current) goal.set(centre(now.current)); }, 400);
   };
   const icons = (real: boolean) => items.map(([id, label, Icon], i) => {
     const look = { left: PAD + TAB * i, width: TAB, color: 'var(--text-primary)' };

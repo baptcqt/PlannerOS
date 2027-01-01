@@ -312,7 +312,7 @@ export function NavWheel({ onTap, label }: { onTap: () => void; label: string })
       </button>
       {/* Tant que la molette n'a jamais servi ; s'efface devant une notification, à la même place */}
       {!seen && !shown && !noticed && (
-        <span className="pointer-events-none absolute bottom-[62px] right-6 whitespace-nowrap rounded-full px-3.5 py-2 text-[13px] font-semibold shadow-xl" style={{ backgroundColor: 'var(--nav-pill-bg)', color: 'var(--text-primary)', border: '1px solid var(--border-subtle)' }}>
+        <span className="wheel-tip pointer-events-none absolute bottom-[62px] right-6 whitespace-nowrap rounded-full px-3.5 py-2 text-[13px] font-semibold shadow-xl" style={{ backgroundColor: 'var(--nav-pill-bg)', color: 'var(--text-primary)', border: '1px solid var(--border-subtle)' }}>
           Reste appuyé pour changer d'onglet
         </span>
       )}

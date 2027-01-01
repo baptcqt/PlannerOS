@@ -1,7 +1,7 @@
 // Séance de musculation prévue (ou manquée), touchée dans le Calendrier : sa routine en détail, la planifier, la commencer.
 import { format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
-import { ChevronRight, X } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { toLocalDateStr } from '@/lib/dateUtils';
 import { useSportStore } from '@/sport/useSportStore';
 import { sportMeta } from '@/sport/icons';
@@ -15,7 +15,7 @@ import { RoutineChips } from './RoutineChips';
 import { itemLine, routineTotal } from './routineText';
 import { SupersetBar, SupersetTag } from './Superset';
 import { supersetPlaces } from '@/sport/gym/superset';
-import { Big, ExoImage, H3, Round, TextButton } from './ui';
+import { Big, ExoImage, H3, TextButton } from './ui';
 import { P, S, SOFT, spanOf, useExoOf } from './kit';
 
 export function PlannedGym({ s, onClose, onExercise }: { s: Session; onClose: () => void; onExercise?: (key: string) => void }) {
@@ -47,7 +47,6 @@ export function PlannedGym({ s, onClose, onExercise }: { s: Session; onClose: ()
           <h2 className="break-words text-[24px] font-bold leading-tight" style={P}>{routine?.name ?? sportMeta(s.type).title}</h2>
           <p className="text-[14px]" style={S}>{routine ? routineTotal(routine.items) : missed ? 'Séance manquée' : 'Sans routine'}{doDate(s) !== date ? ` · déplacée au ${format(parseISO(doDate(s)!), 'd MMM', { locale: fr })}` : ''}</p>
         </div>
-        <Round label="Fermer" Icon={X} onClick={onClose} />
       </div>
       <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto scroll-touch px-4 pb-4">
         {routine ? routine.items.map((x, i) => {

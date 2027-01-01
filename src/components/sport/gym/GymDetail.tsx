@@ -2,7 +2,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
-import { ChevronRight, Ellipsis, Medal, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { ChevronRight, Ellipsis, Medal, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useSportStore } from '@/sport/useSportStore';
 import { formatMinutes, workoutDate, workoutStats, type HevyWorkout } from '@/sport/hevy';
 import { allMedals, logOf, plural, setText, split, volumeText, weightSeries, zonePoints } from '@/sport/gym/calc';
@@ -33,7 +33,6 @@ export function GymHeader({ w, z, onClose }: { w: HevyWorkout; z: number; onClos
         <p className="text-[14px]" style={S}>{plural(w.exercises.length, 'exercice')}</p>
       </div>
       <Round label="Plus d’actions" Icon={Ellipsis} onClick={() => setMenu(true)} />
-      <Round label="Fermer" Icon={X} onClick={onClose} />
       <ActionBar title={menu ? `Séance du ${format(parseISO(w.start_time), 'd MMM', { locale: fr })}` : null} z={z + 20} onClose={() => setMenu(false)} actions={[
         { label: 'Modifier', Icon: Pencil, run: () => { onClose(); openEdit(id); } },
         ...(w.gym?.routine ? [] : [{ label: 'En faire une routine', Icon: Plus, run: toRoutine }]),

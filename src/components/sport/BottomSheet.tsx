@@ -1,6 +1,7 @@
 // Feuille qui monte du bas, même allure que la feuille de l'Agenda (coins arrondis, poignée).
-// Se ferme en glissant la poignée vers le bas, ou en touchant le fond.
-import { useEffect, type ReactNode } from 'react';
+// Se ferme en la tirant vers le bas (poignée, ou contenu quand il est en haut), ou en touchant le fond : pas de croix.
+import { useEffect, useRef, type ReactNode } from 'react';
+import { useSheetPull } from '@/hooks/useSheetPull';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useDragControls } from 'framer-motion';
 import { useNotice } from '@/lib/notice';
@@ -21,6 +22,8 @@ export function BottomSheet({ open, onClose, children, header, size = 'large', z
   header?: ReactNode;
 }) {
   const controls = useDragControls();
+  const box = useRef<HTMLDivElement>(null);
+  useSheetPull(box, open, onClose);
   useEffect(() => { if (!open) return; useNotice.setState(s => ({ sheets: s.sheets + 1 })); return () => useNotice.setState(s => ({ sheets: s.sheets - 1 })); }, [open]);
   const height = size === 'compact' ? SHEET_COMPACT : SHEET_LARGE;
   // Rendu à la racine de la page : rien (défilement, barre d'onglets) ne peut la couper
@@ -33,7 +36,7 @@ export function BottomSheet({ open, onClose, children, header, size = 'large', z
             className="fixed inset-0 bg-black/60" style={{ zIndex: z }}
             onClick={onClose}
           />
-          <motion.div
+          <motion.div ref={box}
             initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
             transition={{ type: 'spring', stiffness: 400, damping: 38 }}
             drag="y" dragListener={false} dragControls={controls}
@@ -58,6 +61,7 @@ export function BottomSheet({ open, onClose, children, header, size = 'large', z
               </div>
               {header}
             </div>
+            <button type="button" onClick={onClose} className="sr-only">Fermer</button>
             <div className={scroll ? 'flex-1 overflow-y-auto overflow-x-hidden scroll-touch pb-safe' : 'flex min-h-0 flex-1 flex-col overflow-hidden'}>{children}</div>
           </motion.div>
         </>

@@ -1,6 +1,6 @@
 // Noter ses mesures d'un jour : tout est facultatif, seules les cases touchées changent.
 import { useState } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { addDays, format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { toLocalDateStr } from '@/lib/dateUtils';
@@ -9,7 +9,7 @@ import { BottomSheet } from '../BottomSheet';
 import { useSportStore } from '@/sport/useSportStore';
 import { saveMeasures, useGym } from '@/sport/gym/store';
 import { MEASURES, parseMeasure, type Measure } from '@/sport/gym/measures';
-import { Big, H3, Round } from './ui';
+import { Big, H3 } from './ui';
 import { P, S, SOFT } from './kit';
 
 const field = (v: number | undefined) => (v === undefined ? '' : String(v).replace('.', ','));
@@ -51,8 +51,7 @@ function Form({ start, onClose }: { start: string; onClose: () => void }) {
   return (
     <>
       <div className="flex flex-shrink-0 items-center px-4 pb-3">
-        <Round label="Fermer" Icon={X} onClick={onClose} />
-        <h2 className="flex-1 pr-11 text-center text-[20px] font-bold" style={P}>Mesures</h2>
+        <h2 className="flex-1 px-1 text-[22px] font-bold" style={P}>Mesures</h2>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto scroll-touch px-4 pb-4">
         <label className="relative flex min-h-[50px] items-center rounded-2xl px-3.5 text-[16px]" style={SOFT}>

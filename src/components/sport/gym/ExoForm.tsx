@@ -1,11 +1,11 @@
 // Créer ou modifier un exercice sur mesure : nom, zones, et ce qu'on note (répétitions ou temps).
 import { useState } from 'react';
-import { EyeOff, X } from 'lucide-react';
+import { EyeOff } from 'lucide-react';
 import { notify } from '@/lib/notice';
 import { BottomSheet } from '../BottomSheet';
 import { hideCustomExo, saveCustomExo, useGym } from '@/sport/gym/store';
 import { ZONES, type CustomExo, type Zone } from '@/sport/gym/types';
-import { Big, Chip, H3, Round, Segment, TextButton } from './ui';
+import { Big, Chip, H3, Segment, TextButton } from './ui';
 import { P, SOFT } from './kit';
 
 export interface ExoDraft { id?: string; name?: string }
@@ -37,8 +37,7 @@ function Form({ draft, onClose, onSaved }: { draft: ExoDraft; onClose: () => voi
   return (
     <>
       <div className="flex flex-shrink-0 items-center px-4 pb-3">
-        <Round label="Fermer" Icon={X} onClick={onClose} />
-        <h2 className="flex-1 pr-11 text-center text-[20px] font-bold" style={P}>{cur ? 'Modifier l’exercice' : 'Nouvel exercice'}</h2>
+        <h2 className="flex-1 px-1 text-[22px] font-bold" style={P}>{cur ? 'Modifier l’exercice' : 'Nouvel exercice'}</h2>
       </div>
       <form className="min-h-0 flex-1 space-y-3 overflow-y-auto scroll-touch px-4 pb-4" onSubmit={e => { e.preventDefault(); save(); }}>
         <input value={name} onChange={e => setName(e.target.value)} maxLength={60} placeholder="Nom de l’exercice" aria-label="Nom de l’exercice" autoFocus={!draft.name && !cur} enterKeyHint="done"

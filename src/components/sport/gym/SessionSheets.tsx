@@ -8,6 +8,7 @@ import { doneSets, liveStats, liveTitle, type Live, type LiveExo } from '@/sport
 import { rpeText, RPES } from '@/sport/gym/pad';
 import { MAX_REST } from '@/sport/gym/types';
 import { BottomSheet } from '../BottomSheet';
+import { PhotoPicker } from '../PhotoPicker';
 import { Stepper } from './SetsSheet';
 import { Big, ExoImage, H3, TextButton, Tile } from './ui';
 import { P, restLabel, restStep, S, SOFT, useExoOf } from './kit';
@@ -48,7 +49,7 @@ export function RestSheet({ exo, onChange, onClose }: { exo: LiveExo | null; onC
 
 const minutesOf = (l: Live, end = Date.now()) => Math.max(0, Math.round((end - Date.parse(l.start)) / 60_000));
 
-export function FinishSheet({ l, open, onSave, onQuit, onClose }: { l: Live; open: boolean; onSave: () => void; onQuit: () => void; onClose: () => void }) {
+export function FinishSheet({ l, open, onSave, onPhotos, onQuit, onClose }: { l: Live; open: boolean; onSave: () => void; onPhotos: (f: (refs: string[]) => string[]) => void; onQuit: () => void; onClose: () => void }) {
   const exoOf = useExoOf(), st = liveStats(l), direct = l.kind === 'live';
   const missed = [st.missedSets && [st.missedSets, st.missedSets > 1 ? 'séries non cochées' : 'série non cochée'], st.missedExos && [st.missedExos, st.missedExos > 1 ? 'exercices non faits' : 'exercice non fait']].filter(Boolean) as [number, string][];
   if (!st.done) return (
@@ -71,6 +72,8 @@ export function FinishSheet({ l, open, onSave, onQuit, onClose }: { l: Live; ope
             {missed.map(([n, text]) => <div key={text} className="flex min-h-[58px] items-center gap-2.5 rounded-2xl px-3.5 py-2" style={{ boxShadow: 'inset 0 0 0 1px var(--border-subtle)' }}><span className="text-[20px] font-bold tabular-nums" style={P}>{n}</span><span className="text-[14px] leading-tight" style={S}>{text}</span></div>)}
           </div>
         )}
+        <div className="mb-2 mt-5"><H3>Photos</H3></div>
+        <PhotoPicker photos={(l.media ?? []).map(m => m.url)} onAdd={r => onPhotos(p => [...p, r])} onRemove={r => onPhotos(p => p.filter(x => x !== r))} />
         <div className="mb-2 mt-5"><H3>Exercices effectués</H3></div>
         <div className="rounded-2xl px-3" style={SOFT}>
           {l.exos.filter(e => e.sets.some(s => s.done)).map((e, i) => (
