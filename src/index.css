@@ -69,6 +69,10 @@ body,
 /* App installée sur iPhone : iOS 26 raccourcit la page de la hauteur de la barre d'état (WebKit 301108) tant que le
    document est plus court que l'écran. On lui donne la hauteur de l'écran : la page va jusqu'en bas, sans bande vide. */
 html.ios-app { min-height: min(100lvh, calc(100% + env(safe-area-inset-top))); }
+/* iOS 27 floute le haut d'une app installée, sauf s'il y trouve une bande fixe, opaque, pleine largeur et de plus de 10 px :
+   il peint alors la barre d'état de sa couleur. Elle tient dans la marge de 12 px de .pt-safe, donc ne cache rien. */
+.status-strip { display: none; }
+html.ios-app .status-strip { display: block; position: fixed; top: 0; left: 0; right: 0; height: 12px; z-index: 1; pointer-events: none; background-color: var(--bg-app); }
 
 /* Verre à la Apple : on voit à travers (flou léger), avec un reflet net sur le bord. Safari ignore la vraie réfraction. */
 .glass { position: relative; background-color: var(--glass); -webkit-backdrop-filter: blur(9px) saturate(1.8); backdrop-filter: blur(9px) saturate(1.8); box-shadow: 0 6px 22px rgba(0, 0, 0, .28), inset 0 0 0 .5px var(--glass-line), inset 0 -6px 12px -8px var(--glass-line); }

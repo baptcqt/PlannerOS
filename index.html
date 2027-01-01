@@ -6,7 +6,8 @@
 
     <!-- PWA Apple -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <!-- Pas de « black-translucent » : depuis iOS 27, il pose un voile flou sur le haut de l'app (voir .status-strip dans index.css).
+         iOS retient ce choix quand on ajoute l'icône : une icône plus ancienne garde l'ancien affichage. -->
     <meta name="apple-mobile-web-app-title" content="PlannerOS" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
 
